@@ -360,6 +360,7 @@
   .stamp.on{ opacity:1; background:#FFF3E0; }
   .st-e{ display:block; font-size:20px; line-height:1.2; }
   .st-n{ display:block; font-size:10.5px; font-weight:700; margin-top:3px; }
+  .st-n .dot{ display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:4px; vertical-align:1px; }
   .st-p{ display:block; font-size:11px; font-weight:800; color:var(--ink-soft); }
   .garden{ display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
   .gcell{ background:var(--surface); border-radius:14px; padding:10px 0 8px; text-align:center; }
@@ -383,6 +384,7 @@
   .task-check.skipped svg{ opacity:1; }
   .task-name.skipped{ color:var(--ink-faint); }
   .sk-tag{ color:#C0463D !important; font-weight:800 !important; }
+.remove-btn{ width:100%; border:none; background:transparent; color:#C0463D; font-family:inherit; font-size:13px; font-weight:700; padding:10px; cursor:pointer; margin:-6px 0 6px; }
 </style>
 </head>
 <body>
@@ -504,6 +506,8 @@
       <div class="week-row" id="week-row"></div>
       <div class="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
     </div>
+    <button class="remove-btn" id="remove-habit">remover este hábito</button>
+    <div id="removed-list"></div>
 
     <div class="stat-row">
       <div class="stat-card">
@@ -538,27 +542,18 @@
   <!-- ---------- METAS ---------- -->
   <div class="screen" id="screen-metas">
     <div class="header">
-      <p class="greeting">Metas<span class="accent">.</span></p>
+      <p class="greeting">Visão<span class="accent">.</span></p>
       <p class="date-line" id="metas-subtitle">Metas para o Q4/26</p>
     </div>
 
     <div class="quarter-card">
-      <div class="overall">
-        <div class="ring" id="overall-ring"><div class="ring-in" id="overall-pct">0%</div></div>
-        <div>
-          <p class="quarter-title">2026: Q4 Vision</p>
-          <span class="quarter-days" id="quarter-days"></span>
-          <p class="quarter-note" style="margin-top:4px">progresso geral das metas</p>
-        </div>
+      <div class="quarter-top">
+        <p class="quarter-title">2026: Q4 Vision</p>
+        <span class="quarter-days" id="quarter-days"></span>
       </div>
       <div class="quarter-bar"><div class="quarter-bar-fill" id="quarter-bar-fill"></div></div>
       <p class="quarter-note">Q4 finaliza em 31 de dezembro.</p>
     </div>
-    <div class="stat-row" style="margin-top:0">
-      <div class="stat-card"><div class="stat-num" id="kpi-tasks">0</div><div class="stat-label">tasks do quarter</div></div>
-      <div class="stat-card"><div class="stat-num" id="kpi-habits">0%</div><div class="stat-label">hábitos · 30 dias</div></div>
-    </div>
-
     <div class="goal-list" id="goal-list"></div>
 
     <p class="section-label">secondary goals</p>
@@ -585,7 +580,7 @@
       </button>
       <button class="seg-btn" data-tab="metas">
         <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
-        <span class="seg-label">Metas</span>
+        <span class="seg-label">Visão</span>
       </button>
     </div>
   </div>
@@ -623,8 +618,6 @@ const HABITS = [
     icon:'<svg viewBox="0 0 24 24" fill="none"><path d="M9 8.5C9 5.5 15 5.5 15 8.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14.5" r="5.5" stroke="#fff" stroke-width="1.8"/></svg>' },
   { id:'agua',       name:'2l de água',  areaId:'saude', blockId:'manha',
     icon:'<svg viewBox="0 0 24 24" fill="none"><path d="M12 3C12 3 6 10.5 6 14.5C6 18.09 8.69 21 12 21C15.31 21 18 18.09 18 14.5C18 10.5 12 3 12 3Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>' },
-  { id:'meditar',    name:'meditar 5 minutos', areaId:'saude', blockId:'manha',
-    icon:'<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="6" r="2" stroke="#fff" stroke-width="1.8"/><path d="M5 19C7 19 9 17.5 12 17.5C15 17.5 17 19 19 19M8 14.5C9.5 12.5 14.5 12.5 16 14.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>' },
   { id:'leitura',    name:'leitura',     areaId:'hobbies', blockId:'tarde',
     icon:'<svg viewBox="0 0 24 24" fill="none"><path d="M12 6C10.3 4.7 7.8 4 5 4V17C7.8 17 10.3 17.7 12 19M12 6C13.7 4.7 16.2 4 19 4V17C16.2 17 13.7 17.7 12 19M12 6V19" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
   { id:'journaling', name:'journaling',  areaId:'saude_mental', blockId:'noite',
@@ -638,6 +631,12 @@ const HABITS = [
     icon:'<svg viewBox="0 0 24 24" fill="none"><path d="M6 8H18L17 20H7L6 8Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 8V6C9 4.3 10.3 3 12 3C13.7 3 15 4.3 15 6V8" stroke="#fff" stroke-width="1.8"/><path d="M4 20L20 4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>' },
 ];
 
+// hábitos removidos pelo app (soft delete: o histórico fica salvo)
+const REMOVED_KEY = 'habit_tracker_removed_v1';
+function loadRemoved(){ try{ return JSON.parse(localStorage.getItem(REMOVED_KEY)) || []; } catch(e){ return []; } }
+const ALL_HABITS = HABITS.slice();
+(function(){ const r = loadRemoved(); for(let i=HABITS.length-1;i>=0;i--) if(r.includes(HABITS[i].id)) HABITS.splice(i,1); })();
+
 // METAS DO TRIMESTRE — por enquanto só consulta (sem check)
 const QUARTER_LABEL = 'Q4/26';
 const QUARTER_START = new Date(2026, 9, 1);   // 1 out
@@ -647,7 +646,6 @@ const GOALS = [
   { id:'saude_fisica', title:'melhorar minha saúde física', areaId:'saude', items:[
     { text:'ir na academia 3x na semana.', habitId:'academia' },
     { text:'caminhar ao menos 20 minutos, 5x na semana.', habitId:'exercicio' },
-    { text:'meditar diariamente, ao menos, 5 minutos.', habitId:'meditar' },
     { text:'comer uma fruta ao dia, seja fresca ou batida.', habitId:'fruta' },
   ]},
   { id:'conexao', title:'me conectar comigo mesma, através de registros', areaId:'saude_mental', items:[
@@ -682,8 +680,6 @@ const PRIZES = {
   saude_fisica:{ short:'saúde física', weekly:'banho demorado com tudo a que tem direito', big:'massagem ou dia de spa' },
   conexao:     { short:'conexão',      weekly:'ir num café',                              big:'um ingresso (show, cinema ou teatro)' },
   recursos:    { short:'recursos',     weekly:'valor fixo na caixinha de prazer',         big:'jantar fora planejado' },
-  ler:         { short:'leitura',      weekly:'1h de leitura com chá, sem celular',       big:'livro novo escolhido por você' },
-  sair:        { short:'sair de casa', weekly:'passeio curto sem celular',                big:'passeio ou viagem curta' },
 };
 const PERFECT_PRIZE = 'um dia livre de tasks';
 const STAMP_MIN = 0.8; // 80% da semana pra ganhar o selo
@@ -954,25 +950,41 @@ function renderFilteredList(){
   });
 }
 
+function areaWeekScore(area, ws){
+  const parts = HABITS.filter(h=>h.areaId===area.id).map(h=>habitWeekFrac(h, ws));
+  const we = new Date(ws); we.setDate(we.getDate()+6);
+  const at = tasks.filter(t=>t.areaId===area.id && t.date>=toKey(ws) && t.date<=toKey(we));
+  if(at.length) parts.push(at.filter(t=>t.done).length/at.length);
+  return parts.length ? parts.reduce((a,b)=>a+b,0)/parts.length : null;
+}
+function areaWeekHtml(){
+  const ws = weekStartOf(new Date());
+  const rows = AREAS.map(a=>({a, sc:areaWeekScore(a, ws)})).filter(x=>x.sc!==null);
+  if(!rows.length) return '<p class="filtered-empty">sem hábitos ou tasks nas suas áreas ainda.</p>';
+  return `<div class="stamp-row">${rows.map(x=>`<div class="stamp ${x.sc>=STAMP_MIN?'on':''}" style="${x.sc>=STAMP_MIN?`background:${hexToRgba(x.a.hex,.16)}`:''}"><span class="st-e">${x.sc>=STAMP_MIN?'🌸':'◌'}</span><span class="st-n"><i class="dot" style="background:${x.a.hex}"></i>${x.a.name}</span><span class="st-p">${Math.round(x.sc*100)}%</span></div>`).join('')}</div>`;
+}
+
 function renderDash(){
-  const all = GOALS.concat(SECONDARY_GOALS).map(g=>({g, p:goalProgress(g), a:AREAS.find(x=>x.id===g.areaId)}));
   const today = startOfDay(new Date());
   const left = Math.max(0, Math.round((QUARTER_END - today) / 86400000));
-  const withP = all.filter(x=>x.p!==null).sort((a,b)=>b.p-a.p);
-  const best = withP[0], worst = withP[withP.length-1];
-  const inProg = all.filter(x=>x.p>0 && x.p<100).sort((a,b)=>b.p-a.p);
-  const card = (lbl, x, bg)=> x ? `<div class="best-card" style="background:${bg}"><p class="lbl">${lbl}</p><p class="nm">${esc(x.g.title)}</p><span class="pc">${x.p}%</span></div>` : `<div class="best-card" style="background:var(--surface)"><p class="lbl">${lbl}</p><p class="nm">sem dados ainda</p></div>`;
+  const hs = HABITS.map(h=>({ h, p:habitConsistency(h), a:areaOf(h) }));
+  const maxP = Math.max(0, ...hs.map(x=>x.p));
+  const best = maxP > 0 ? hs.slice().sort((a,b)=>b.p-a.p)[0] : null;
+  const worst = best ? hs.filter(x=>x!==best).sort((a,b)=>a.p-b.p)[0] || null : null;
+  const inProg = hs.filter(x=>x.p>0 && x.p<100).sort((a,b)=>b.p-a.p);
+  const card = (lbl, x, bg)=> x ? `<div class="best-card" style="background:${bg}"><p class="lbl">${lbl}</p><p class="nm">${esc(x.h.name)}</p><span class="pc">${x.p}%</span></div>` : `<div class="best-card" style="background:${bg}"><p class="lbl">${lbl}</p><p class="nm">sem dados ainda</p></div>`;
+  const shown = inProg.slice(0,5);
   document.getElementById('dash').innerHTML = `
     <div class="dash-kpis">
-      <div class="stat-card"><div class="stat-num">${all.length}</div><div class="stat-label">🌸 metas ativas</div></div>
+      <div class="stat-card"><div class="stat-num">${GOALS.length + SECONDARY_GOALS.length}</div><div class="stat-label">🌸 metas ativas</div></div>
       <div class="stat-card"><div class="stat-num">${today > QUARTER_END ? 0 : left}</div><div class="stat-label">🌙 dias pro fim do ${QUARTER_LABEL}</div></div>
     </div>
-    <div class="dash-two">${card('☀️ mais feita', best, '#EBF8EF')}${card('🌧️ menos feita', worst && worst!==best ? worst : (withP.length===1 ? null : worst), '#FEF1F1')}</div>
+    <div class="dash-two">${card('☀️ hábito mais feito', best, '#EBF8EF')}${card('🌧️ hábito menos feito', worst, '#FEF1F1')}</div>
     <div class="prog-card">
-      <p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0">🍃 metas em progresso · ${inProg.length}</p>
-      ${inProg.length ? inProg.map(x=>`<div class="prog-line"><span>${esc(x.g.title)}</span><span>${x.p}%</span></div><div class="mini-bar"><i style="width:${x.p}%;background:${x.a.hex}"></i></div>`).join('') : '<p class="filtered-empty" style="padding:8px 0 0">nenhuma em andamento ainda. marque hábitos e tasks ligados às metas.</p>'}
+      <p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0">🍃 hábitos em progresso · ${inProg.length}</p>
+      ${shown.length ? shown.map(x=>`<div class="prog-line"><span>${esc(x.h.name)}</span><span>${x.p}%</span></div><div class="mini-bar"><i style="width:${x.p}%;background:${x.a.hex}"></i></div>`).join('') + (inProg.length>5?`<p class="filtered-empty" style="padding:2px 0 0">+${inProg.length-5} outros</p>`:'') : '<p class="filtered-empty" style="padding:8px 0 0">nenhum em andamento ainda. marque seus hábitos de hoje.</p>'}
     </div>
-    <div class="prog-card"><p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0 0 8px">🌿 sua semana</p>${stampRowHtml(weekSummary(weekStartOf(new Date())))}</div>
+    <div class="prog-card"><p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0 0 8px">🌿 sua semana</p>${areaWeekHtml()}</div>
     <div class="quote-card"><span class="quote-emoji">🐻‍❄️</span><p>You’re never a failure! Don’t ever think like that. Proud of you. ⋆˙</p></div>`;
 }
 
@@ -1405,7 +1417,7 @@ function goalWeekScore(g, ws){
   return parts.length ? parts.reduce((a,b)=>a+b,0)/parts.length : null;
 }
 function weekSummary(ws){
-  const goals = GOALS.concat(SECONDARY_GOALS).map(g=>{ const sc = goalWeekScore(g, ws); return { g, score:sc, stamp: sc!==null && sc>=STAMP_MIN }; });
+  const goals = GOALS.map(g=>{ const sc = goalWeekScore(g, ws); return { g, score:sc, stamp: sc!==null && sc>=STAMP_MIN }; });
   const active = goals.filter(x=>x.score!==null);
   const stamps = active.filter(x=>x.stamp).length;
   return { goals, n:active.length, stamps, perfect: active.length>=3 && stamps===active.length };
@@ -1464,7 +1476,7 @@ function renderJardim(){
   h += todo.length ? todo.map(p=>`<div class="prize-row"><div><p class="pz-t">${esc(p.label)}</p><p class="pz-s">${esc(p.tag)}</p></div><button class="pz-btn" data-pz="${esc(p.id)}">resgatei</button></div>`).join('') : '<p class="filtered-empty">nenhum prêmio esperando. bora ganhar selos 🌸</p>';
   if(done) h += `<p class="pz-done">${done} já resgatado${done===1?'':'s'} ✓</p>`;
   h += '<p class="section-label" style="margin-top:20px">próximo prêmio grande</p><div class="sum-box" style="margin-top:0">';
-  GOALS.concat(SECONDARY_GOALS).forEach(g=>{
+  GOALS.forEach(g=>{
     const t = totals[g.id]||0, r = t%4;
     h += `<div class="g-line"><span>${esc(PRIZES[g.id].short)} → ${esc(PRIZES[g.id].big)}</span><span>${r}/4</span></div><div class="mini-bar"><i style="width:${r/4*100}%"></i></div>`;
   });
@@ -1606,6 +1618,29 @@ function renderCalendar(){
   }
 }
 
+function renderRemovedList(){
+  const el = document.getElementById('removed-list');
+  const r = loadRemoved().filter(id=>ALL_HABITS.some(h=>h.id===id));
+  if(!r.length){ el.innerHTML = ''; return; }
+  el.innerHTML = '<p class="section-label" style="margin-top:18px">removidos (toque pra restaurar)</p><div class="area-legend">' +
+    r.map(id=>`<button class="area-pill" data-restore="${id}">${ALL_HABITS.find(h=>h.id===id).name} ↺</button>`).join('') + '</div>';
+  el.querySelectorAll('[data-restore]').forEach(b=>b.addEventListener('click', ()=>{
+    const list = loadRemoved().filter(x=>x!==b.dataset.restore);
+    try{ localStorage.setItem(REMOVED_KEY, JSON.stringify(list)); }catch(e){}
+    location.reload();
+  }));
+}
+document.getElementById('remove-habit').addEventListener('click', ()=>{
+  if(HABITS.length <= 1){ alert('precisa ficar pelo menos um hábito.'); return; }
+  const h = HABITS.find(x=>x.id===activeHabitId); if(!h) return;
+  if(!confirm(`remover "${h.name}"? ele some do app, mas o histórico fica guardado e dá pra restaurar.`)) return;
+  const list = loadRemoved(); if(!list.includes(h.id)) list.push(h.id);
+  try{ localStorage.setItem(REMOVED_KEY, JSON.stringify(list)); }catch(e){}
+  HABITS.splice(HABITS.indexOf(h), 1);
+  activeHabitId = HABITS[0].id;
+  refreshAll(); renderProgresso();
+});
+
 function renderProgresso(){
   const seg = document.getElementById('prog-seg'); seg.innerHTML = '';
   [['habitos','hábitos'],['jardim','jardim 🌿']].forEach(([id,l])=>{
@@ -1620,6 +1655,7 @@ function renderProgresso(){
   renderStats();
   renderBadges();
   renderCalendar();
+  renderRemovedList();
 }
 
 /* ============ METAS ============ */
@@ -1660,8 +1696,6 @@ function renderGoalCards(list, targetId){
   el.innerHTML = '';
   list.forEach(g=>{
     const area = AREAS.find(a=>a.id===g.areaId);
-    const wsc = goalWeekScore(g, weekStartOf(new Date()));
-    const p = goalProgress(g), gt = goalTasks(g), gtd = gt.filter(t=>t.done).length;
     const card = document.createElement('div');
     card.className = 'goal-card';
     card.style.background = hexToRgba(area.hex, 0.12);
@@ -1671,12 +1705,8 @@ function renderGoalCards(list, targetId){
       return `<li><span class="gi-text">${i.text}</span>${h?`<span class="item-tag">${habitConsistency(h)}%</span>`:''}</li>`;
     }).join('');
     card.innerHTML = `
-      <p class="goal-title"><span class="dot" style="background:${area.hex}"></span><span style="flex:1">${g.title}</span><span class="goal-pct">${p===null?'—':p+'%'}</span></p>
-      <div class="goal-bar"><i style="width:${p||0}%;background:${area.hex}"></i></div>
+      <p class="goal-title"><span class="dot" style="background:${area.hex}"></span><span style="flex:1">${g.title}</span></p>
       <ul class="goal-items">${items}</ul>
-      ${gt.length?`<p class="goal-foot">tasks ligadas: ${gtd}/${gt.length} feitas</p>`:''}
-      ${wsc!==null?`<p class="goal-foot">esta semana: ${Math.round(wsc*100)}% ${wsc>=STAMP_MIN?'· 🌸 selo conquistado':''}</p>`:''}
-      <p class="goal-foot">🎁 semanal: ${PRIZES[g.id].weekly} · grande: ${PRIZES[g.id].big}</p>
     `;
     el.appendChild(card);
   });
@@ -1692,15 +1722,6 @@ function renderMetas(){
     today > QUARTER_END ? 'trimestre encerrado' : `${left} dia${left===1?'':'s'} restantes`;
   document.getElementById('quarter-bar-fill').style.width = Math.round((elapsed/total)*100) + '%';
 
-  const ps = GOALS.map(goalProgress).filter(p=>p!==null);
-  const overall = ps.length ? Math.round(ps.reduce((a,b)=>a+b,0)/ps.length) : 0;
-  document.getElementById('overall-ring').style.background = `conic-gradient(var(--accent) ${overall*3.6}deg, #fff 0)`;
-  document.getElementById('overall-pct').textContent = overall + '%';
-  const qs = toKey(QUARTER_START), qe = toKey(QUARTER_END);
-  const qt = tasks.filter(t=>t.date>=qs && t.date<=qe);
-  document.getElementById('kpi-tasks').innerHTML = `${qt.filter(t=>t.done).length}<small>/${qt.length}</small>`;
-  const hc = HABITS.map(habitConsistency);
-  document.getElementById('kpi-habits').textContent = (hc.length ? Math.round(hc.reduce((a,b)=>a+b,0)/hc.length) : 0) + '%';
 
   renderGoalCards(GOALS, 'goal-list');
   renderGoalCards(SECONDARY_GOALS, 'secondary-list');
