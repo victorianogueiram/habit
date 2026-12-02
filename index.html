@@ -379,12 +379,15 @@
   .swipe-wrap{ position:relative; border-radius:12px; overflow:hidden; }
   .swipe-wrap + .swipe-wrap{ margin-top:8px; }
   .swipe-wrap .task-row{ position:relative; touch-action:pan-y; }
+  .swipe-wrap:not(.dragging) .swipe-bg{ opacity:0; }
   .swipe-bg{ position:absolute; inset:0; background:#E4574D; color:#fff; font-size:13px; font-weight:800; display:flex; align-items:center; justify-content:flex-end; padding-right:20px; }
   .task-check.skipped{ background:#EDEDF2; border-color:#D5D4DE; }
   .task-check.skipped svg{ opacity:1; }
   .task-name.skipped{ color:var(--ink-faint); }
   .sk-tag{ color:#C0463D !important; font-weight:800 !important; }
 .remove-btn{ width:100%; border:none; background:transparent; color:#C0463D; font-family:inherit; font-size:13px; font-weight:700; padding:10px; cursor:pointer; margin:-6px 0 6px; }
+  .flat-list .task-row{ background:var(--surface); }
+  .flat-list{ gap:8px; }
 </style>
 </head>
 <body>
@@ -441,46 +444,12 @@
 
     <div class="mantra">✨ vencer hoje. amanhã é outro dia! ✨</div>
 
-    <div id="dash" class="dash"></div>
+    <div class="filtered-list flat-list" id="filtered-list"></div>
 
     <p class="section-label">suas áreas</p>
     <div class="area-legend" id="area-legend"></div>
-    <div class="filtered-list" id="filtered-list"></div>
 
-    <div class="shortcut-row">
-      <div class="shortcut-card" data-goto="hoje">
-        <div class="shortcut-icon">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M5 13L9.5 17.5L19 7" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <p class="shortcut-title">Tarefas de hoje</p>
-        <p class="shortcut-sub">Ver e marcar o dia</p>
-      </div>
-      <div class="shortcut-card" data-goto="progresso">
-        <div class="shortcut-icon">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V13M12 19V6M19 19V10" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
-        </div>
-        <p class="shortcut-title">Progresso</p>
-        <p class="shortcut-sub">Streak e conquistas</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ---------- HOJE ---------- -->
-  <div class="screen" id="screen-hoje">
-    <div class="header">
-      <p class="greeting">Hoje<span class="accent">.</span></p>
-      <p class="date-line" id="date-line-hoje"></p>
-    </div>
-
-    <div class="mode-seg" id="mode-seg"></div>
-    <div class="range-nav" id="range-nav">
-      <button class="cal-arrow" id="range-prev" aria-label="anterior"><svg viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="#1B1B20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <span class="range-label" id="range-label"></span>
-      <button class="cal-arrow" id="range-next" aria-label="próximo"><svg viewBox="0 0 24 24" fill="none"><path d="M9 6L15 12L9 18" stroke="#1B1B20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-    <div class="day-row" id="day-row"></div>
-
-    <div class="block-list" id="block-list"></div>
+    <div id="dash" class="dash"></div>
   </div>
 
   <!-- ---------- PROGRESSO ---------- -->
@@ -569,10 +538,6 @@
       <button class="seg-btn active" data-tab="inicio">
         <svg viewBox="0 0 24 24" fill="none"><path d="M4 11L12 4L20 11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10V19H18V10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <span class="seg-label">Início</span>
-      </button>
-      <button class="seg-btn" data-tab="hoje">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M5 13L9.5 17.5L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<span class="seg-label">Hoje</span>
       </button>
       <button class="seg-btn" data-tab="progresso">
         <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V13M12 19V6M19 19V10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -855,7 +820,6 @@ function renderGreeting(){
   const opts = { weekday:'long', day:'numeric', month:'long' };
   const today = new Date();
   document.getElementById('date-line').textContent = today.toLocaleDateString('pt-BR', opts);
-  document.getElementById('date-line-hoje').textContent = selectedDate.toLocaleDateString('pt-BR', opts);
 }
 
 function renderAssistantCard(){
@@ -894,97 +858,21 @@ function renderAreaLegend(){
 }
 
 function renderFilteredList(){
+  selectedDate = startOfDay(new Date());
   const el = document.getElementById('filtered-list');
   el.innerHTML = '';
-  if(!activeAreaFilter) return;
-
-  const today = new Date();
-  const todayKey = toKey(today);
-  const dayChecks = checks[todayKey] || {};
-  const habitsInArea = orderedHabits().filter(h=>h.areaId===activeAreaFilter && isScheduledOn(h, today));
-
-  if(habitsInArea.length===0){
-    const area = AREAS.find(a=>a.id===activeAreaFilter);
-    el.innerHTML = `<p class="filtered-empty">Nenhum hábito de "${area.name}" pra hoje.</p>`;
-    return;
-  }
-
-  habitsInArea.forEach(h=>{
-    const area = areaOf(h);
-    const isChecked = !!dayChecks[h.id];
-    const streak = computeCurrentStreak(h.id);
-    const row = document.createElement('div');
-    row.className = 'task-row';
-    row.innerHTML = `
-      <button class="task-check ${isChecked?'checked':''}" data-habit="${h.id}" style="${isChecked?`background:${area.hex};border-color:${area.hex}`:''}">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M5 13L9.5 17.5L19 7" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="task-info">
-        <p class="task-name ${isChecked?'done':''}">${h.name}</p>
-        <div class="task-tag">
-          <span class="dot" style="background:${area.hex}"></span>
-          <span>${area.name}</span>
-          <span class="sep">·</span>
-          ${repeatTag(h)}
-          <span class="sep">·</span>
-          <span>${streakLabel(h, streak)}</span>
-        </div>
-      </div>
-      ${countBadge(h, today)}
-    `;
-    el.appendChild(row);
-  });
-
-  el.querySelectorAll('.task-check').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      const habitId = btn.dataset.habit;
-      const k = toKey(new Date());
-      if(!checks[k]) checks[k] = {};
-      checks[k][habitId] = !checks[k][habitId];
-      if(!checks[k][habitId]) delete checks[k][habitId];
-      else setSkip(habitId, new Date(), false);
-      saveChecks(checks);
-      renderFilteredList();
-      renderAssistantCard();
-    });
-  });
-}
-
-function areaWeekScore(area, ws){
-  const parts = HABITS.filter(h=>h.areaId===area.id).map(h=>habitWeekFrac(h, ws));
-  const we = new Date(ws); we.setDate(we.getDate()+6);
-  const at = tasks.filter(t=>t.areaId===area.id && t.date>=toKey(ws) && t.date<=toKey(we));
-  if(at.length) parts.push(at.filter(t=>t.done).length/at.length);
-  return parts.length ? parts.reduce((a,b)=>a+b,0)/parts.length : null;
-}
-function areaWeekHtml(){
-  const ws = weekStartOf(new Date());
-  const rows = AREAS.map(a=>({a, sc:areaWeekScore(a, ws)})).filter(x=>x.sc!==null);
-  if(!rows.length) return '<p class="filtered-empty">sem hábitos ou tasks nas suas áreas ainda.</p>';
-  return `<div class="stamp-row">${rows.map(x=>`<div class="stamp ${x.sc>=STAMP_MIN?'on':''}" style="${x.sc>=STAMP_MIN?`background:${hexToRgba(x.a.hex,.16)}`:''}"><span class="st-e">${x.sc>=STAMP_MIN?'🌸':'◌'}</span><span class="st-n"><i class="dot" style="background:${x.a.hex}"></i>${x.a.name}</span><span class="st-p">${Math.round(x.sc*100)}%</span></div>`).join('')}</div>`;
+  renderDayList(el, activeAreaFilter);
 }
 
 function renderDash(){
-  const today = startOfDay(new Date());
-  const left = Math.max(0, Math.round((QUARTER_END - today) / 86400000));
   const hs = HABITS.map(h=>({ h, p:habitConsistency(h), a:areaOf(h) }));
-  const maxP = Math.max(0, ...hs.map(x=>x.p));
-  const best = maxP > 0 ? hs.slice().sort((a,b)=>b.p-a.p)[0] : null;
-  const worst = best ? hs.filter(x=>x!==best).sort((a,b)=>a.p-b.p)[0] || null : null;
   const inProg = hs.filter(x=>x.p>0 && x.p<100).sort((a,b)=>b.p-a.p);
-  const card = (lbl, x, bg)=> x ? `<div class="best-card" style="background:${bg}"><p class="lbl">${lbl}</p><p class="nm">${esc(x.h.name)}</p><span class="pc">${x.p}%</span></div>` : `<div class="best-card" style="background:${bg}"><p class="lbl">${lbl}</p><p class="nm">sem dados ainda</p></div>`;
   const shown = inProg.slice(0,5);
   document.getElementById('dash').innerHTML = `
-    <div class="dash-kpis">
-      <div class="stat-card"><div class="stat-num">${GOALS.length + SECONDARY_GOALS.length}</div><div class="stat-label">🌸 metas ativas</div></div>
-      <div class="stat-card"><div class="stat-num">${today > QUARTER_END ? 0 : left}</div><div class="stat-label">🌙 dias pro fim do ${QUARTER_LABEL}</div></div>
-    </div>
-    <div class="dash-two">${card('☀️ hábito mais feito', best, '#EBF8EF')}${card('🌧️ hábito menos feito', worst, '#FEF1F1')}</div>
     <div class="prog-card">
       <p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0">🍃 hábitos em progresso · ${inProg.length}</p>
       ${shown.length ? shown.map(x=>`<div class="prog-line"><span>${esc(x.h.name)}</span><span>${x.p}%</span></div><div class="mini-bar"><i style="width:${x.p}%;background:${x.a.hex}"></i></div>`).join('') + (inProg.length>5?`<p class="filtered-empty" style="padding:2px 0 0">+${inProg.length-5} outros</p>`:'') : '<p class="filtered-empty" style="padding:8px 0 0">nenhum em andamento ainda. marque seus hábitos de hoje.</p>'}
     </div>
-    <div class="prog-card"><p class="lbl" style="font-size:11px;font-weight:800;color:var(--ink-soft);margin:0 0 8px">🌿 sua semana</p>${areaWeekHtml()}</div>
     <div class="quote-card"><span class="quote-emoji">🐻‍❄️</span><p>You’re never a failure! Don’t ever think like that. Proud of you. ⋆˙</p></div>`;
 }
 
@@ -1049,11 +937,10 @@ function taskRowHtml(t){
 }
 
 /* ============ HOJE ============ */
-let hojeMode = 'dia'; // dia | semana | mes | quarter
-const MODES = [['dia','dia'],['semana','semana'],['mes','mês'],['quarter','quarter']];
 
 function refreshAll(){
-  renderHoje(); renderAssistantCard();
+  renderAssistantCard();
+  if(document.getElementById('screen-inicio').classList.contains('active')){ renderFilteredList(); renderDash(); }
   if(document.getElementById('screen-progresso').classList.contains('active')) renderProgresso();
 }
 
@@ -1072,12 +959,12 @@ function bindSwipe(root){
     row.addEventListener('pointermove', e=>{
       if(!active) return;
       const mx = e.clientX - x0, my = e.clientY - y0;
-      if(!drag && Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my)){ drag = true; row.style.transition = 'none'; try{ row.setPointerCapture(e.pointerId); }catch(_){} }
+      if(!drag && Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my)){ drag = true; wrap.classList.add('dragging'); row.style.transition = 'none'; try{ row.setPointerCapture(e.pointerId); }catch(_){} }
       if(drag){ dx = Math.max(-130, Math.min(0, mx)); row.style.transform = `translateX(${dx}px)`; }
     });
     const end = ()=>{
       if(!active) return; active = false;
-      row.style.transition = 'transform .2s ease'; row.style.transform = '';
+      row.style.transition = 'transform .2s ease'; row.style.transform = ''; setTimeout(()=>wrap.classList.remove('dragging'), 200);
       if(drag){
         row.dataset.swiped = '1'; setTimeout(()=>delete row.dataset.swiped, 60);
         if(dx < -70){
@@ -1100,14 +987,6 @@ function bindSwipe(root){
 
 function bindRowHandlers(root){
   bindSwipe(root);
-  root.querySelectorAll('.mv').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      const bid = btn.dataset.block;
-      const ids = orderedHabits().filter(h=>h.blockId===bid && isScheduledOn(h, selectedDate)).map(h=>h.id);
-      moveHabit(btn.dataset.id, parseInt(btn.dataset.dir), ids);
-      renderHoje();
-    });
-  });
   root.querySelectorAll('.task-check[data-habit]').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       if(isFuture(selectedDate)) return;
@@ -1130,214 +1009,44 @@ function bindRowHandlers(root){
   });
 }
 
-function renderModeSeg(){
-  const el = document.getElementById('mode-seg'); el.innerHTML = '';
-  MODES.forEach(([id,label])=>{
-    const b = document.createElement('button');
-    b.className = 'mode-btn' + (hojeMode===id?' active':'');
-    b.textContent = label;
-    b.addEventListener('click', ()=>{ hojeMode = id; renderHoje(); });
-    el.appendChild(b);
-  });
-}
-
 function weekLabel(d){
   const s = weekStartOf(d), e = new Date(s); e.setDate(e.getDate()+6);
   const f = x => `${x.getDate()} ${MONTH_NAMES[x.getMonth()].slice(0,3)}`;
   return `${f(s)} – ${f(e)}`;
 }
-function renderRangeNav(){
-  const nav = document.getElementById('range-nav');
-  if(hojeMode==='quarter'){ nav.style.display='none'; return; }
-  nav.style.display='flex';
-  document.getElementById('range-label').textContent = hojeMode==='mes'
-    ? `${MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getFullYear()}` : weekLabel(selectedDate);
-}
-function shiftRange(dir){
-  if(hojeMode==='mes') selectedDate = startOfDay(new Date(selectedDate.getFullYear(), selectedDate.getMonth()+dir, 1));
-  else { const d = new Date(selectedDate); d.setDate(d.getDate()+7*dir); selectedDate = startOfDay(d); }
-  renderHoje();
+function habitRowHtml(h, date){
+  const dayChecks = checks[toKey(date)] || {};
+  const area = areaOf(h), isChecked = !!dayChecks[h.id], isSk = isSkipped(h.id, date), streak = computeCurrentStreak(h.id);
+  return `
+    <div class="task-row ${isFuture(date)?'is-future':''}">
+      <button class="task-check ${isChecked?'checked':''} ${isSk?'skipped':''}" data-habit="${h.id}" style="${isChecked?`background:${area.hex};border-color:${area.hex}`:''}">${isSk?X_SVG:CHECK_SVG}</button>
+      <div class="task-info">
+        <p class="task-name ${isChecked?'done':''} ${isSk?'skipped':''}">${h.name}</p>
+        <div class="task-tag">
+          <span class="dot" style="background:${area.hex}"></span><span>${area.name}</span>${isSk?'<span class="sep">·</span><span class="sk-tag">não fiz</span>':''}
+          <span class="sep">·</span>${repeatTag(h)}
+          <span class="sep">·</span><span>${streakLabel(h, streak)}</span>
+        </div>
+      </div>
+      ${countBadge(h, date)}
+    </div>`;
 }
 
-function renderDayRow(){
-  const row = document.getElementById('day-row');
-  row.style.display = hojeMode==='dia' ? 'flex' : 'none';
-  row.innerHTML = '';
-  if(hojeMode!=='dia') return;
-  const today = startOfDay(new Date());
-  const weekStart = weekStartOf(selectedDate);
-  for(let i=0;i<7;i++){
-    const d = new Date(weekStart); d.setDate(weekStart.getDate()+i);
-    const pill = document.createElement('div');
-    pill.className = 'day-pill';
-    if(isSameDay(d, today)) pill.classList.add('today');
-    if(isSameDay(d, selectedDate)) pill.classList.add('selected');
-    pill.innerHTML = `<span class="dow">${DOW_LETTERS[d.getDay()]}</span><span class="dom">${d.getDate()}</span>`;
-    pill.addEventListener('click', ()=>{ selectedDate = startOfDay(d); renderHoje(); });
-    row.appendChild(pill);
+// lista plana do dia (selectedDate): hábitos e depois tasks, sem blocos nem setas
+function renderDayList(list, areaFilter){
+  const habits = BLOCKS.flatMap(b=> orderedHabits().filter(h=>h.blockId===b.id && isScheduledOn(h, selectedDate)))
+    .filter(h=>!areaFilter || h.areaId===areaFilter);
+  const dayTasks = tasksOn(selectedDate).filter(t=>!areaFilter || t.areaId===areaFilter);
+  const timed = dayTasks.filter(t=>t.time), untimed = dayTasks.filter(t=>!t.time);
+  const rows = habits.map(h=>habitRowHtml(h, selectedDate)).concat(timed.map(taskRowHtml), untimed.map(taskRowHtml));
+  if(!rows.length){
+    const area = AREAS.find(a=>a.id===areaFilter);
+    list.innerHTML = `<p class="empty-note">${area ? `nada de "${area.name}" pra esse dia.` : 'nada planejado pra esse dia. toque no + pra adicionar uma task.'}</p>`;
+    return;
   }
-}
-
-/* ---- visão: dia ---- */
-function renderDia(list){
-  const key = toKey(selectedDate);
-  const dayChecks = checks[key] || {};
-  const dayTasks = tasksOn(selectedDate);
-  const future = isFuture(selectedDate);
-  let any = false;
-
-  const mkCard = (name, items, bg)=>{
-    // items: [{kind:'task'|'habit', ...}]
-    const done = items.filter(i=> i.kind==='task' ? i.t.done : !!dayChecks[i.h.id]).length;
-    const card = document.createElement('div');
-    card.className = 'block-card';
-    card.style.background = bg;
-    let rows = '';
-    const habitIds = items.filter(i=>i.kind==='habit').map(i=>i.h.id);
-    items.forEach(i=>{
-      if(i.kind==='task'){ rows += taskRowHtml(i.t); return; }
-      const h = i.h, area = areaOf(h), isChecked = !!dayChecks[h.id], isSk = isSkipped(h.id, selectedDate), streak = computeCurrentStreak(h.id);
-      const hi = habitIds.indexOf(h.id);
-      rows += `
-        <div class="task-row ${future?'is-future':''}">
-          <div class="reorder">
-            <button class="mv" data-id="${h.id}" data-dir="-1" data-block="${h.blockId}" ${hi===0?'disabled':''} aria-label="subir"><svg viewBox="0 0 24 24" fill="none"><path d="M6 15L12 9L18 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="mv" data-id="${h.id}" data-dir="1" data-block="${h.blockId}" ${hi===habitIds.length-1?'disabled':''} aria-label="descer"><svg viewBox="0 0 24 24" fill="none"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </div>
-          <button class="task-check ${isChecked?'checked':''} ${isSk?'skipped':''}" data-habit="${h.id}" style="${isChecked?`background:${area.hex};border-color:${area.hex}`:''}">${isSk?X_SVG:CHECK_SVG}</button>
-          <div class="task-info">
-            <p class="task-name ${isChecked?'done':''} ${isSk?'skipped':''}">${h.name}</p>
-            <div class="task-tag">
-              <span class="dot" style="background:${area.hex}"></span><span>${area.name}</span>${isSk?'<span class="sep">·</span><span class="sk-tag">não fiz</span>':''}
-              <span class="sep">·</span>${repeatTag(h)}
-              <span class="sep">·</span><span>${streakLabel(h, streak)}</span>
-            </div>
-          </div>
-          ${countBadge(h, selectedDate)}
-        </div>`;
-    });
-    card.innerHTML = `<div class="block-top"><span class="block-name">${name}</span><span class="block-count">${done}/${items.length}</span></div>${rows}`;
-    list.appendChild(card);
-    any = true;
-  };
-
-  const untimed = dayTasks.filter(t=>!t.time);
-  if(untimed.length) mkCard('sem hora', untimed.map(t=>({kind:'task',t})), 'var(--surface)');
-
-  BLOCKS.forEach(block=>{
-    const timed = dayTasks.filter(t=>t.time && blockForTime(t.time)===block.id).map(t=>({kind:'task',t}));
-    const habits = orderedHabits().filter(h=>h.blockId===block.id && isScheduledOn(h, selectedDate)).map(h=>({kind:'habit',h}));
-    const items = timed.concat(habits);
-    if(!items.length) return;
-    const first = items[0];
-    const hex = first.kind==='task' ? areaOfTask(first.t).hex : areaOf(first.h).hex;
-    mkCard(block.name, items, hexToRgba(hex, 0.12));
-  });
-  if(any && !hintSeen()) list.insertAdjacentHTML('beforeend','<p class="empty-note">dica: arraste um item pra esquerda pra marcar “não fiz”.</p>');
-  if(!any) list.innerHTML = '<p class="empty-note">nada planejado pra esse dia. toque no + pra adicionar uma task.</p>';
+  list.innerHTML = rows.join('');
+  if(!hintSeen()) list.insertAdjacentHTML('beforeend','<p class="empty-note">dica: arraste um item pra esquerda pra marcar “não fiz”.</p>');
   bindRowHandlers(list);
-}
-
-/* ---- visão: semana ---- */
-function renderSemana(list){
-  const ws = weekStartOf(selectedDate), today = startOfDay(new Date());
-  const days = []; for(let i=0;i<7;i++){ const d = new Date(ws); d.setDate(d.getDate()+i); days.push(d); }
-  const byDay = days.map(d=>tasksOn(d));
-  let h = '<div class="wk-grid"><div></div>';
-  days.forEach(d=>{ h += `<div class="wk-head ${isSameDay(d,today)?'today':''}" data-d="${toKey(d)}">${DOW_LETTERS[d.getDay()]}<b>${d.getDate()}</b></div>`; });
-  h += '<div class="wk-hour">s/h</div>';
-  days.forEach((d,i)=>{ const n = byDay[i].filter(t=>!t.time).length; h += `<div class="wk-cell" data-d="${toKey(d)}">${n?`<span class="wk-chip neutral">${n}</span>`:''}</div>`; });
-  for(let hr=6; hr<=23; hr++){
-    h += `<div class="wk-hour">${hr}h</div>`;
-    days.forEach((d,i)=>{
-      const ts = byDay[i].filter(t=>t.time && Math.max(6, parseInt(t.time,10))===hr);
-      let c = '';
-      if(ts.length){
-        const t = ts[0], a = areaOfTask(t);
-        c = `<span class="wk-chip ${t.done?'done':''}" style="background:${a.hex}">${esc(t.title)}</span>${ts.length>1?`<span class="wk-more">+${ts.length-1}</span>`:''}`;
-      }
-      h += `<div class="wk-cell" data-d="${toKey(d)}">${c}</div>`;
-    });
-  }
-  h += '</div>';
-  const all = byDay.flat(), done = all.filter(t=>t.done).length;
-  h += `<div class="sum-box"><b>${all.length} task${all.length===1?'':'s'} na semana · ${done} feita${done===1?'':'s'}</b><div class="mini-bar"><i style="width:${all.length?Math.round(done/all.length*100):0}%"></i></div><span>toque num dia pra abrir</span></div>`;
-  list.innerHTML = h;
-  list.querySelectorAll('[data-d]').forEach(el=> el.addEventListener('click', ()=>{
-    selectedDate = startOfDay(new Date(el.dataset.d + 'T00:00:00')); hojeMode = 'dia'; renderHoje();
-  }));
-}
-
-/* ---- visão: mês ---- */
-function renderMes(list){
-  const y = selectedDate.getFullYear(), m = selectedDate.getMonth(), today = startOfDay(new Date());
-  let h = '<div class="mo-grid">';
-  DOW_LETTERS.forEach(l=> h += `<div class="mo-dow">${l}</div>`);
-  const off = new Date(y,m,1).getDay(), dim = new Date(y,m+1,0).getDate();
-  for(let i=0;i<off;i++) h += '<div></div>';
-  for(let day=1; day<=dim; day++){
-    const d = new Date(y,m,day), ts = tasksOn(d), td = ts.filter(t=>t.done).length;
-    let hb = '';
-    if(!isFuture(d)){
-      const hs = HABITS.filter(x=>isScheduledOn(x,d)), dc = checks[toKey(d)] || {};
-      const hd = hs.filter(x=>dc[x.id]).length;
-      if(hs.length) hb = `<span class="mo-bar hab"><i style="width:${Math.round(hd/hs.length*100)}%"></i></span>`;
-    }
-    h += `<div class="mo-cell ${isSameDay(d,today)?'today':''} ${isSameDay(d,selectedDate)?'sel':''}" data-d="${toKey(d)}"><span class="mo-num">${day}</span>
-      ${ts.length?`<span class="mo-bar tsk"><i style="width:${Math.round(td/ts.length*100)}%"></i></span><span class="mo-n">${td}/${ts.length}</span>`:''}${hb}</div>`;
-  }
-  h += '</div><div class="legend"><span><i style="background:var(--ink)"></i>tasks</span><span><i style="background:var(--accent)"></i>hábitos</span></div>';
-  const dt = tasksOn(selectedDate);
-  h += `<p class="section-label" style="margin-top:14px">${selectedDate.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})} · ${dt.length} task${dt.length===1?'':'s'}</p>`;
-  h += dt.length ? `<div class="filtered-list">${dt.map(taskRowHtml).join('')}</div>` : '<p class="filtered-empty">nenhuma task nesse dia.</p>';
-  h += '<button class="link-btn" id="open-day">abrir dia completo</button>';
-  list.innerHTML = h;
-  list.querySelectorAll('.mo-cell').forEach(el=> el.addEventListener('click', ()=>{
-    selectedDate = startOfDay(new Date(el.dataset.d + 'T00:00:00')); renderHoje();
-  }));
-  document.getElementById('open-day').addEventListener('click', ()=>{ hojeMode='dia'; renderHoje(); });
-  bindRowHandlers(list);
-}
-
-/* ---- visão: quarter ---- */
-function renderQuarter(list){
-  const qs = toKey(QUARTER_START), qe = toKey(QUARTER_END);
-  const qt = tasks.filter(t=>t.date>=qs && t.date<=qe);
-  let h = '<div class="q-kpis">';
-  for(let i=0;i<3;i++){
-    const mm = new Date(QUARTER_START.getFullYear(), QUARTER_START.getMonth()+i, 1);
-    const ts = qt.filter(t=>t.date.slice(0,7) === `${mm.getFullYear()}-${pad2(mm.getMonth()+1)}`);
-    h += `<div class="stat-card"><div class="stat-label">${MONTH_NAMES[mm.getMonth()].slice(0,3)}</div><div class="stat-num">${ts.length}</div><div class="stat-label">${ts.filter(t=>t.done).length} feitas</div></div>`;
-  }
-  h += '</div>';
-  // carga por semana (13 semanas)
-  const w0 = weekStartOf(QUARTER_START), curW = toKey(weekStartOf(new Date()));
-  const weeks = []; for(let i=0;i<13;i++){ const s = new Date(w0); s.setDate(s.getDate()+7*i); const e = new Date(s); e.setDate(e.getDate()+6);
-    weeks.push({k:toKey(s), n: qt.filter(t=>t.date>=toKey(s) && t.date<=toKey(e)).length}); }
-  const mx = Math.max(1, ...weeks.map(w=>w.n));
-  h += `<div class="sum-box"><b>carga por semana</b><div class="spark">${weeks.map(w=>`<i class="${w.k===curW?'cur':''}" style="height:${Math.max(4, Math.round(w.n/mx*100))}%" title="${w.n}"></i>`).join('')}</div><span>13 semanas · a mais escura é a atual</span></div>`;
-  // por meta
-  const groups = GOALS.concat(SECONDARY_GOALS).map(g=>({label:g.title, hex:(AREAS.find(a=>a.id===g.areaId)||NO_AREA).hex, ts:qt.filter(t=>t.goalId===g.id)}));
-  groups.push({label:'sem meta', hex:'#6B6A7B', ts:qt.filter(t=>!goalById(t.goalId))});
-  h += '<div class="sum-box"><b>tasks por meta</b>';
-  groups.forEach(g=>{ if(!g.ts.length) return; const d = g.ts.filter(t=>t.done).length;
-    h += `<div class="g-line"><span>${esc(g.label)}</span><span>${d}/${g.ts.length}</span></div><div class="mini-bar"><i style="width:${Math.round(d/g.ts.length*100)}%;background:${g.hex}"></i></div>`; });
-  if(!qt.length) h += '<span>nenhuma task planejada neste quarter ainda.</span>';
-  h += '</div>';
-  list.innerHTML = h;
-}
-
-function renderHoje(){
-  renderGreeting();
-  renderModeSeg();
-  renderRangeNav();
-  renderDayRow();
-  const list = document.getElementById('block-list');
-  list.innerHTML = '';
-  if(hojeMode==='dia') renderDia(list);
-  else if(hojeMode==='semana') renderSemana(list);
-  else if(hojeMode==='mes') renderMes(list);
-  else renderQuarter(list);
 }
 
 /* ============ SHEET: nova / editar task ============ */
@@ -1392,8 +1101,6 @@ function openSheet(id){
 function closeSheet(){ document.getElementById('sheet-wrap').classList.remove('open'); draft = null; }
 document.getElementById('sheet-dim').addEventListener('click', closeSheet);
 document.getElementById('fab').addEventListener('click', ()=> openSheet(null));
-document.getElementById('range-prev').addEventListener('click', ()=> shiftRange(-1));
-document.getElementById('range-next').addEventListener('click', ()=> shiftRange(1));
 
 /* ============ GAMIFICAÇÃO SEMANAL ============ */
 const PRIZE_KEY = 'habit_tracker_prizes_v1';
@@ -1470,19 +1177,7 @@ function renderJardim(){
     h += `<div class="gcell ${f.cls} ${cur?'cur':''}"><span class="ge">${f.e}</span><span class="gl">${ws.getDate()}/${ws.getMonth()+1}</span></div>`;
   });
   h += '</div><div class="legend" style="flex-wrap:wrap"><span>🌱 em andamento</span><span>🌷 1+ selo</span><span>🌸 metade+</span><span>🌻 perfeita</span><span>🥀 sem selos</span></div>';
-  const { list, totals } = earnedPrizes();
-  const todo = list.filter(p=>!claimed[p.id]), done = list.length - todo.length;
-  h += `<p class="section-label" style="margin-top:20px">baú de prêmios · ${todo.length} pra resgatar</p>`;
-  h += todo.length ? todo.map(p=>`<div class="prize-row"><div><p class="pz-t">${esc(p.label)}</p><p class="pz-s">${esc(p.tag)}</p></div><button class="pz-btn" data-pz="${esc(p.id)}">resgatei</button></div>`).join('') : '<p class="filtered-empty">nenhum prêmio esperando. bora ganhar selos 🌸</p>';
-  if(done) h += `<p class="pz-done">${done} já resgatado${done===1?'':'s'} ✓</p>`;
-  h += '<p class="section-label" style="margin-top:20px">próximo prêmio grande</p><div class="sum-box" style="margin-top:0">';
-  GOALS.forEach(g=>{
-    const t = totals[g.id]||0, r = t%4;
-    h += `<div class="g-line"><span>${esc(PRIZES[g.id].short)} → ${esc(PRIZES[g.id].big)}</span><span>${r}/4</span></div><div class="mini-bar"><i style="width:${r/4*100}%"></i></div>`;
-  });
-  h += '</div>';
   el.innerHTML = h;
-  el.querySelectorAll('.pz-btn').forEach(b=>b.addEventListener('click', ()=>{ claimed[b.dataset.pz] = true; savePrizes(); renderJardim(); }));
 }
 
 /* ============ PROGRESSO ============ */
@@ -1731,12 +1426,10 @@ function renderMetas(){
 function goToTab(tab){
   document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   document.getElementById('screen-inicio').classList.toggle('active', tab==='inicio');
-  document.getElementById('screen-hoje').classList.toggle('active', tab==='hoje');
   document.getElementById('screen-progresso').classList.toggle('active', tab==='progresso');
   document.getElementById('screen-metas').classList.toggle('active', tab==='metas');
-  document.getElementById('fab').style.display = tab==='hoje' ? 'flex' : 'none';
+  document.getElementById('fab').style.display = (tab==='inicio') ? 'flex' : 'none';
   if(tab==='metas') renderMetas();
-  if(tab==='hoje') renderHoje();
   if(tab==='progresso') renderProgresso();
   if(tab==='inicio') renderInicio();
 }
@@ -1761,7 +1454,7 @@ document.getElementById('cal-next').addEventListener('click', ()=>{
 });
 
 /* ============ INIT ============ */
-document.getElementById('fab').style.display = 'none';
+document.getElementById('fab').style.display = 'flex';
 renderInicio();
 </script>
 </body>
