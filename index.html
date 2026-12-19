@@ -252,6 +252,19 @@
   .goal-items li::before{ content:''; width:6px; height:6px; border-radius:50%; background:var(--bullet, var(--ink-faint)); margin-top:7px; flex-shrink:0; }
 
   /* ---------- v2: tasks / planejamento ---------- */
+  .day-card{ background:var(--surface); border-radius:18px; padding:14px; margin-bottom:18px; }
+  .pd-strip{ display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin:8px 0 12px; }
+  .pd-day{ border:none; background:#fff; border-radius:12px; padding:7px 0 6px; font-family:inherit; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--ink); }
+  .pd-day .dw{ font-size:10px; font-weight:700; color:var(--ink-faint); text-transform:lowercase; }
+  .pd-day .dn{ font-size:14px; font-weight:800; }
+  .pd-day .dd{ width:5px; height:5px; border-radius:50%; background:transparent; }
+  .pd-day.full .dd{ background:#7BC29A; }
+  .pd-day.sel{ background:var(--ink); color:#fff; }
+  .pd-day.sel .dw{ color:rgba(255,255,255,.7); }
+  .pd-day.today:not(.sel){ outline:2px solid var(--ink); outline-offset:-2px; }
+  .pd-day.off{ opacity:.35; cursor:default; }
+  .pd-day.off.sel{ opacity:1; background:#9a99a8; }
+  .pd-title{ font-size:13px; font-weight:800; margin:0 0 4px; }
   .mode-seg{ display:flex; background:var(--surface); border-radius:12px; padding:3px; margin-bottom:14px; }
   .mode-btn{ flex:1; border:none; background:transparent; font-family:inherit; font-size:12.5px; font-weight:600; color:var(--ink-soft); padding:8px 0; border-radius:10px; cursor:pointer; }
   .mode-btn.active{ background:#fff; color:var(--ink); font-weight:800; box-shadow:0 1px 3px rgba(0,0,0,.1); }
@@ -354,23 +367,6 @@
   .quote-card p{ margin:0; font-size:14.5px; font-weight:700; line-height:1.45; }
   .quote-emoji{ font-size:38px; line-height:1; flex-shrink:0; }
 
-  /* gamificação */
-  .stamp-row{ display:flex; gap:8px; flex-wrap:wrap; }
-  .stamp{ flex:1; min-width:64px; background:#fff; border-radius:12px; padding:9px 6px; text-align:center; opacity:.65; }
-  .stamp.on{ opacity:1; background:#FFF3E0; }
-  .st-e{ display:block; font-size:20px; line-height:1.2; }
-  .st-n{ display:block; font-size:10.5px; font-weight:700; margin-top:3px; }
-  .st-n .dot{ display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:4px; vertical-align:1px; }
-  .st-p{ display:block; font-size:11px; font-weight:800; color:var(--ink-soft); }
-  .garden{ display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
-  .gcell{ background:var(--surface); border-radius:14px; padding:10px 0 8px; text-align:center; }
-  .gcell.gold{ background:#FFF0B8; }
-  .gcell.cur{ box-shadow:inset 0 0 0 2px var(--accent); }
-  .gcell.future{ opacity:.4; }
-  .ge{ display:block; font-size:24px; line-height:1.2; }
-  .gl{ display:block; font-size:10px; font-weight:700; color:var(--ink-soft); margin-top:3px; }
-  .prize-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--surface); border-radius:var(--radius-md); padding:12px 14px; margin-bottom:8px; }
-  .pz-t{ margin:0; font-size:13.5px; font-weight:800; }
   .pz-s{ margin:2px 0 0; font-size:11.5px; font-weight:600; color:var(--ink-soft); }
   .pz-btn{ border:none; background:var(--ink); color:#fff; font-family:inherit; font-weight:700; font-size:12px; padding:9px 13px; border-radius:99px; cursor:pointer; flex-shrink:0; }
   .pz-done{ font-size:12px; font-weight:700; color:var(--ink-soft); margin:6px 2px 0; }
@@ -459,8 +455,18 @@
       <p class="date-line">Streak, histórico e conquistas</p>
     </div>
 
-    <div class="mode-seg" id="prog-seg"></div>
     <div id="prog-habitos">
+    <div class="day-card">
+      <p class="section-label" style="margin-top:0">registrar um dia</p>
+      <div class="cal-nav">
+        <button class="cal-arrow" id="pd-prev"><svg viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="#1B1B20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="cal-month" id="pd-label"></div>
+        <button class="cal-arrow" id="pd-next"><svg viewBox="0 0 24 24" fill="none"><path d="M9 6L15 12L9 18" stroke="#1B1B20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="pd-strip" id="pd-strip"></div>
+      <p class="pd-title" id="pd-title"></p>
+      <div id="pd-list"></div>
+    </div>
     <div class="chip-row" id="chip-row"></div>
 
     <div class="detail-card" id="detail-card">
@@ -505,7 +511,6 @@
       <div class="cal-grid" id="cal-grid"></div>
     </div>
     </div>
-    <div id="prog-jardim" style="display:none"></div>
   </div>
 
   <!-- ---------- METAS ---------- -->
@@ -639,15 +644,6 @@ function goalById(id){ return GOALS.concat(SECONDARY_GOALS).find(g=>g.id===id); 
 
 // COMEÇO DO USO — contagens (consistência, jardim, prêmios) valem a partir desta data
 const APP_START = new Date(2026, 10, 29); // 29/nov/2026
-
-// PRÊMIOS — semanal (1 selo) e grande (a cada 4 selos da meta)
-const PRIZES = {
-  saude_fisica:{ short:'saúde física', weekly:'banho demorado com tudo a que tem direito', big:'massagem ou dia de spa' },
-  conexao:     { short:'conexão',      weekly:'ir num café',                              big:'um ingresso (show, cinema ou teatro)' },
-  recursos:    { short:'recursos',     weekly:'valor fixo na caixinha de prazer',         big:'jantar fora planejado' },
-};
-const PERFECT_PRIZE = 'um dia livre de tasks';
-const STAMP_MIN = 0.8; // 80% da semana pra ganhar o selo
 
 // CONQUISTAS — marcos de streak (em dias)
 const MILESTONES = [3, 7, 14, 30];
@@ -1102,84 +1098,6 @@ function closeSheet(){ document.getElementById('sheet-wrap').classList.remove('o
 document.getElementById('sheet-dim').addEventListener('click', closeSheet);
 document.getElementById('fab').addEventListener('click', ()=> openSheet(null));
 
-/* ============ GAMIFICAÇÃO SEMANAL ============ */
-const PRIZE_KEY = 'habit_tracker_prizes_v1';
-function loadPrizes(){ try{ return JSON.parse(localStorage.getItem(PRIZE_KEY)) || {}; } catch(e){ return {}; } }
-let claimed = loadPrizes();
-function savePrizes(){ try{ localStorage.setItem(PRIZE_KEY, JSON.stringify(claimed)); }catch(e){} }
-
-function habitWeekFrac(h, ws){
-  let c = 0;
-  for(let i=0;i<7;i++){ const d = new Date(ws); d.setDate(d.getDate()+i); const k = checks[toKey(d)]; if(k && k[h.id]) c++; }
-  if(h.frequency === 'times') return Math.min(c, h.target)/h.target;
-  if(h.frequency === 'weekly') return Math.min(c, 1);
-  return c/7;
-}
-function goalWeekScore(g, ws){
-  const parts = [];
-  g.items.forEach(i=>{ if(i.habitId){ const h = HABITS.find(x=>x.id===i.habitId); if(h) parts.push(habitWeekFrac(h, ws)); } });
-  const we = new Date(ws); we.setDate(we.getDate()+6);
-  const gt = tasks.filter(t=>t.goalId===g.id && t.date>=toKey(ws) && t.date<=toKey(we));
-  if(gt.length) parts.push(gt.filter(t=>t.done).length/gt.length);
-  return parts.length ? parts.reduce((a,b)=>a+b,0)/parts.length : null;
-}
-function weekSummary(ws){
-  const goals = GOALS.map(g=>{ const sc = goalWeekScore(g, ws); return { g, score:sc, stamp: sc!==null && sc>=STAMP_MIN }; });
-  const active = goals.filter(x=>x.score!==null);
-  const stamps = active.filter(x=>x.stamp).length;
-  return { goals, n:active.length, stamps, perfect: active.length>=3 && stamps===active.length };
-}
-function quarterWeeks(){
-  const out = []; const w = weekStartOf(QUARTER_START);
-  while(w <= QUARTER_END){ out.push(new Date(w)); w.setDate(w.getDate()+7); }
-  return out;
-}
-function firstUseKey(){
-  const ks = Object.keys(checks).filter(k=>Object.keys(checks[k]).length).concat(tasks.map(t=>t.date)).sort();
-  return ks[0] || toKey(new Date());
-}
-function flowerFor(sum, ws){
-  const cur = toKey(weekStartOf(new Date()));
-  if(ws > startOfDay(new Date())) return { e:'·', cls:'future' };
-  const we = new Date(ws); we.setDate(we.getDate()+6);
-  if(toKey(we) < toKey(APP_START)) return { e:'·', cls:'future' }; // antes de começar a usar: neutro, sem murchar
-  if(sum.perfect) return { e:'🌻', cls:'gold' };
-  if(sum.n && sum.stamps/sum.n >= 0.5) return { e:'🌸', cls:'' };
-  if(sum.stamps > 0) return { e:'🌷', cls:'' };
-  return toKey(ws) === cur ? { e:'🌱', cls:'' } : { e:'🥀', cls:'' };
-}
-function earnedPrizes(){
-  const list = []; const totals = {};
-  quarterWeeks().forEach(ws=>{
-    const wEnd = new Date(ws); wEnd.setDate(wEnd.getDate()+6);
-    if(ws > startOfDay(new Date()) || wEnd < startOfDay(APP_START)) return;
-    const sum = weekSummary(ws), wk = toKey(ws);
-    sum.goals.forEach(x=>{ if(x.stamp){ totals[x.g.id] = (totals[x.g.id]||0)+1; list.push({ id:`w:${wk}:${x.g.id}`, label:PRIZES[x.g.id].weekly, tag:`${PRIZES[x.g.id].short} · semana de ${ws.getDate()}/${ws.getMonth()+1}` }); } });
-    if(sum.perfect) list.push({ id:`p:${wk}`, label:PERFECT_PRIZE, tag:`🌻 semana perfeita · ${ws.getDate()}/${ws.getMonth()+1}` });
-  });
-  Object.keys(totals).forEach(gid=>{ for(let k=1;k<=Math.floor(totals[gid]/4);k++) list.push({ id:`b:${gid}:${k}`, label:PRIZES[gid].big, tag:`⭐ prêmio grande · ${PRIZES[gid].short}` }); });
-  return { list, totals };
-}
-
-let progMode = 'habitos';
-function stampRowHtml(sum){
-  const act = sum.goals.filter(x=>x.score!==null);
-  if(!act.length) return '<p class="filtered-empty">ligue hábitos ou tasks às metas pra ganhar selos.</p>';
-  return `<div class="stamp-row">${act.map(x=>`<div class="stamp ${x.stamp?'on':''}"><span class="st-e">${x.stamp?'🌸':'◌'}</span><span class="st-n">${PRIZES[x.g.id].short}</span><span class="st-p">${Math.round(x.score*100)}%</span></div>`).join('')}</div>`;
-}
-function renderJardim(){
-  const el = document.getElementById('prog-jardim');
-  const nowWs = weekStartOf(new Date()), sum = weekSummary(nowWs);
-  let h = `<div class="sum-box" style="margin-top:0"><b>🌿 esta semana · ${weekLabel(nowWs)}</b>${stampRowHtml(sum)}<span>selo = ${Math.round(STAMP_MIN*100)}% ou mais dos itens da meta na semana (dom–sáb)${sum.perfect?' · 🌻 semana perfeita!':''}</span></div>`;
-  h += '<p class="section-label" style="margin-top:20px">jardim do ' + QUARTER_LABEL + '</p><div class="garden">';
-  quarterWeeks().forEach((ws,i)=>{
-    const f = flowerFor(weekSummary(ws), ws), cur = toKey(ws)===toKey(nowWs);
-    h += `<div class="gcell ${f.cls} ${cur?'cur':''}"><span class="ge">${f.e}</span><span class="gl">${ws.getDate()}/${ws.getMonth()+1}</span></div>`;
-  });
-  h += '</div><div class="legend" style="flex-wrap:wrap"><span>🌱 em andamento</span><span>🌷 1+ selo</span><span>🌸 metade+</span><span>🌻 perfeita</span><span>🥀 sem selos</span></div>';
-  el.innerHTML = h;
-}
-
 /* ============ PROGRESSO ============ */
 function renderChips(){
   const row = document.getElementById('chip-row');
@@ -1336,15 +1254,42 @@ document.getElementById('remove-habit').addEventListener('click', ()=>{
   refreshAll(); renderProgresso();
 });
 
+let progDay = startOfDay(new Date());
+function pdEditable(d){ return !isFuture(d) && startOfDay(d) >= startOfDay(APP_START); }
+function renderProgDay(){
+  const ws = weekStartOf(progDay);
+  const we = new Date(ws); we.setDate(we.getDate()+6);
+  document.getElementById('pd-label').textContent = weekLabel(progDay);
+  const strip = document.getElementById('pd-strip'); strip.innerHTML = '';
+  for(let i=0;i<7;i++){
+    const d = new Date(ws); d.setDate(d.getDate()+i);
+    const due = HABITS.filter(h=>isScheduledOn(h,d));
+    const c = checks[toKey(d)] || {};
+    const full = pdEditable(d) && due.length && due.every(h=>c[h.id]);
+    const b = document.createElement('button');
+    b.className = 'pd-day' + (isSameDay(d,progDay)?' sel':'') + (isSameDay(d,new Date())?' today':'') + (pdEditable(d)?'':' off') + (full?' full':'');
+    b.innerHTML = `<span class="dw">${DOW_SHORT[d.getDay()]}</span><span class="dn">${d.getDate()}</span><span class="dd"></span>`;
+    b.addEventListener('click', ()=>{ progDay = d; renderProgresso(); });
+    strip.appendChild(b);
+  }
+  const title = document.getElementById('pd-title'), list = document.getElementById('pd-list');
+  title.textContent = `${DOW_SHORT[progDay.getDay()]}, ${progDay.getDate()} de ${MONTH_NAMES[progDay.getMonth()].toLowerCase()}`;
+  const ed = pdEditable(progDay);
+  const habits = BLOCKS.flatMap(b=> orderedHabits().filter(h=>h.blockId===b.id && isScheduledOn(h, progDay)));
+  if(!ed){
+    list.innerHTML = `<p class="empty-note" style="margin-top:6px">${isFuture(progDay)?'esse dia ainda não chegou.':'o app começa em 29/11, não dá pra marcar antes.'}</p>`;
+    return;
+  }
+  if(!habits.length){ list.innerHTML = '<p class="empty-note" style="margin-top:6px">nenhum hábito nesse dia.</p>'; return; }
+  selectedDate = startOfDay(progDay);
+  list.innerHTML = habits.map(h=>habitRowHtml(h, progDay)).join('');
+  bindRowHandlers(list);
+}
+document.getElementById('pd-prev').addEventListener('click', ()=>{ const d=new Date(progDay); d.setDate(d.getDate()-7); progDay=d; renderProgresso(); });
+document.getElementById('pd-next').addEventListener('click', ()=>{ const d=new Date(progDay); d.setDate(d.getDate()+7); progDay=d; renderProgresso(); });
+
 function renderProgresso(){
-  const seg = document.getElementById('prog-seg'); seg.innerHTML = '';
-  [['habitos','hábitos'],['jardim','jardim 🌿']].forEach(([id,l])=>{
-    const b = document.createElement('button'); b.className = 'mode-btn' + (progMode===id?' active':''); b.textContent = l;
-    b.addEventListener('click', ()=>{ progMode = id; renderProgresso(); }); seg.appendChild(b);
-  });
-  document.getElementById('prog-habitos').style.display = progMode==='habitos' ? 'block' : 'none';
-  document.getElementById('prog-jardim').style.display = progMode==='jardim' ? 'block' : 'none';
-  if(progMode==='jardim'){ renderJardim(); return; }
+  renderProgDay();
   renderChips();
   renderDetailCard();
   renderStats();
