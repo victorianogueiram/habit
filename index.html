@@ -133,6 +133,24 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .sheet-bg{position:fixed;inset:0;background:rgba(27,27,32,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px);max-height:92vh;overflow:auto}
 @media(min-width:900px){.sheet-bg{align-items:center}.sheet{border-radius:24px}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.stat{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:#fff}
+.stat b{font-size:24px;font-weight:800;display:block;line-height:1.1}
+.stat span{font-size:11.5px;font-weight:700;color:var(--soft)}
+.mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:8px auto 0;max-width:560px}
+.mcal .dw{font-size:10px;font-weight:800;color:var(--soft);text-align:center}
+.mcal button,.mcal i{height:42px;border:none;border-radius:10px;background:var(--surface);font-size:12px;font-weight:700;color:var(--soft);display:flex;align-items:center;justify-content:center;padding:0}
+.mcal i{background:transparent}
+.mcal button.light{background:var(--amber);color:var(--amberink)}
+.mcal button.skip{background:var(--red);color:var(--redink)}
+.mcal button.today{outline:2px solid var(--ink);outline-offset:-2px}
+.mcal button:disabled{opacity:.4}
+.bk-item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.bk-item:last-child{border:0}
+.bk-item.done h4{color:var(--soft);text-decoration:line-through;text-decoration-thickness:1.5px}
+textarea.t{min-height:84px;resize:vertical;font-family:inherit}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--faint);margin:-8px auto 10px}@media(min-width:900px){.grab{display:none}}
+.sheet{overscroll-behavior:contain}
 .sheet h3{font-size:18px;font-weight:800;margin:4px 0 10px}
 label.f{display:block;font-size:11px;font-weight:800;color:var(--soft);margin:12px 0 5px;letter-spacing:.4px;text-transform:uppercase}
 input.t,textarea.t,select.t{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-family:inherit;font-size:14px;background:#fff;color:var(--ink)}
@@ -222,6 +240,7 @@ const HABITS=[
   {id:'agua',name:'2l de água',area:'saude_fisica',freq:'daily',light:'1 litro'},
   {id:'exercicio',name:'caminhar 20 minutos',area:'saude_fisica',freq:'times',target:5,light:'caminhar 5 min ou alongar'},
   {id:'leitura',name:'leitura',area:'hobbies',freq:'daily',light:'1 página'},
+  {id:'filme',name:'ver filme',area:'hobbies',freq:'times',target:1,hideWhenDone:true},
   {id:'fruta',name:'comer uma fruta',area:'saude_fisica',freq:'daily'},
   {id:'journaling',name:'journaling',area:'saude_mental',freq:'daily',light:'1 frase'},
   {id:'compras',name:'sem compras impulsivas',area:'financas',freq:'daily'},
@@ -262,7 +281,7 @@ const nextQ=q=>qInfo(addDays(q.end,1));
 
 /* ================= ESTADO + BANCO ================= */
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-const S={user:null,logs:{},goals:[],savings:[],journal:{},challenges:[],wheel:[]};
+const S={user:null,logs:{},goals:[],savings:[],journal:{},challenges:[],wheel:[],bucket:[]};
 let FORM={};
 
 async function fetchAll(t,order){
@@ -276,27 +295,23 @@ async function fetchAll(t,order){
   return out;
 }
 async function loadAll(){
-  const[logs,goals,savings,journal,ch,wheel]=await Promise.all([fetchAll('habit_logs'),fetchAll('goals','position'),fetchAll('savings'),fetchAll('journal'),fetchAll('challenges','created_at'),fetchAll('life_wheel')]);
+  const[logs,goals,savings,journal,ch,wheel,bucket]=await Promise.all([fetchAll('habit_logs'),fetchAll('goals','position'),fetchAll('savings'),fetchAll('journal'),fetchAll('challenges','created_at'),fetchAll('life_wheel'),fetchAll('bucket_items','position')]);
   S.logs={};logs.forEach(r=>{(S.logs[r.day]=S.logs[r.day]||{})[r.habit_id]=r.status});
-  S.goals=goals;S.wheel=wheel;S.savings=savings;S.journal={};journal.forEach(r=>S.journal[r.day]=r);S.challenges=ch;
+  S.goals=goals;S.wheel=wheel;S.bucket=bucket;S.savings=savings;S.journal={};journal.forEach(r=>S.journal[r.day]=r);S.challenges=ch;
 }
 async function seedIfEmpty(){
   if(S.goals.length)return;
   const q1=qFrom(2027,0).label,q4=qFrom(2026,3).label;
   const rows=[
-    {quarter:q1,area_id:'saude_fisica',title:'ir na academia 3x na semana',kind:'weekly',habit_id:'academia',target:3,priority:1,position:0},
+    {quarter:q1,area_id:'saude_fisica',title:'ir na academia',kind:'weekly',habit_id:'academia',target:3,priority:1,position:0},
     {quarter:q1,area_id:'espiritualidade',title:'ser grata todo dia',kind:'daily',habit_id:'gratidao',priority:2,position:1},
     {quarter:q1,area_id:'financas',title:'guardar R$ 1.500 até o fim do quarter',kind:'amount',target:1500,priority:3,position:2},
-    {quarter:q4,area_id:'saude_fisica',title:'ir na academia 3x na semana',kind:'weekly',habit_id:'academia',target:3,position:0},
-    {quarter:q4,area_id:'saude_fisica',title:'caminhar ao menos 20 minutos, 5x na semana',kind:'weekly',habit_id:'exercicio',target:5,position:1},
+    {quarter:q4,area_id:'saude_fisica',title:'ir na academia',kind:'weekly',habit_id:'academia',target:3,position:0},
+    {quarter:q4,area_id:'saude_fisica',title:'caminhar 20 minutos',kind:'weekly',habit_id:'exercicio',target:5,position:1},
     {quarter:q4,area_id:'saude_fisica',title:'comer uma fruta ao dia',kind:'daily',habit_id:'fruta',position:2},
     {quarter:q4,area_id:'saude_mental',title:'rastrear minhas experiências, refletir e revisar regularmente',kind:'daily',habit_id:'journaling',position:3},
-    {quarter:q4,area_id:'saude_mental',title:'documentar minha vida: tirar mais fotos e vídeos',kind:'text',position:4},
-    {quarter:q4,area_id:'financas',title:'guardar, ao menos, duzentos reais por mês',kind:'text',position:5},
-    {quarter:q4,area_id:'financas',title:'desenvolver um método de organizar meu dinheiro',kind:'weekly',habit_id:'gastos',target:1,position:6},
-    {quarter:q4,area_id:'financas',title:'ser intencional em todas as minhas compras',kind:'daily',habit_id:'compras',position:7},
+    {quarter:q4,area_id:'financas',title:'ser consciente e organizada financeiramente',kind:'multi',habit_ids:['gastos','compras'],position:6},
     {quarter:q4,area_id:'hobbies',title:'ler mais livros, apenas por ler coisas que eu goste',kind:'daily',habit_id:'leitura',position:8},
-    {quarter:q4,area_id:'hobbies',title:'sair de casa com mais intenção',kind:'text',position:9},
   ].map(r=>({...r,user_id:S.user.id}));
   const{data,error}=await sb.from('goals').insert(rows).select();
   if(error)throw error;
@@ -322,6 +337,7 @@ function lightsInWeek(h,date){let n=0;for(let i=0;i<7;i++)if(stat(h.id,key(addDa
 function scheduledOn(h,date){
   if(stat(h.id,key(date)))return true;
   if(h.freq==='weekly')return date.getDay()===h.dow;
+  if(h.hideWhenDone){const ws=wkStart(date);for(let i=0;i<7;i++)if(isOk(stat(h.id,key(addDays(ws,i)))))return false}
   return true; // 'x por semana' aparece sempre, pra você poder marcar além da meta
 }
 function canLight(h,date){return !!h.light&&canEdit(date)&&(stat(h.id,key(date))==='light'||lightsInWeek(h,date)<LIGHT_LIMIT)}
@@ -378,7 +394,9 @@ async function setStatus(hid,date,status){
 }
 
 /* ================= METAS ================= */
+function goalParts(g){return(g.habit_ids||[]).map(id=>habitOf(id)).filter(Boolean).map(h=>({h,g:{...g,kind:h.freq==='daily'?'daily':'weekly',habit_id:h.id,target:h.target||1}}))}
 function goalProg(g){
+  if(g.kind==='multi'){const ps=goalParts(g).map(x=>goalProg(x.g));return ps.length?{pct:ps.reduce((a,p)=>a+p.pct,0)/ps.length,multi:true}:{pct:0,main:'—',of:'',sub:'sem hábitos ligados'}}
   const q=qByLabel(g.quarter),t=today(),end=t<q.end?t:q.end;
   if(g.kind==='text')return null;
   if(g.kind==='amount'){
@@ -403,11 +421,67 @@ function goalProg(g){
   return{pct:closed?met/closed*100:0,main:String(met),of:` / ${closed} semanas`,sub};
 }
 const goalsOf=label=>S.goals.filter(g=>g.quarter===label).sort((a,b)=>(a.priority||9)-(b.priority||9)||a.position-b.position);
+function goalPartsHtml(g,a){return goalParts(g).map(x=>{const q=goalProg(x.g);return `<div style="margin-top:10px"><div class="row sp"><span class="s" style="font-weight:700;color:var(--ink)">${esc(x.h.name)}</span><span class="s"><b style="color:var(--ink)">${q.main}</b>${q.of}</span></div><div class="bar"><i style="width:${Math.round(q.pct)}%;background:${a.hex}"></i></div><p class="s">${q.sub}</p></div>`}).join('')}
 function goalCard(g,big){
   const p=goalProg(g),a=areaOf(g.area_id);
-  return `<div class="card ${big?'big':''}"><span class="tag" style="background:${hexA(a.hex,.15)};color:${a.ink}">${a.name} · ${g.quarter}</span>
+  const parts=g.kind==='multi'?goalPartsHtml(g,a):'';
+  return `<div class="card ${big?'big':''}" ${big?`style="border-color:${a.hex}"`:''}><span class="tag" style="background:${hexA(a.hex,.15)};color:${a.ink}">${a.name} · ${g.quarter}</span>
     <h4 style="margin-top:8px">${esc(g.title)}</h4>
-    ${p?`<div class="num">${p.main}<small>${p.of}</small></div><div class="bar"><i style="width:${Math.round(p.pct)}%;background:${a.hex}"></i></div><p class="s">${p.sub}</p>`:'<p class="s">meta sem número</p>'}</div>`;
+    ${g.kind==='multi'?parts:p?`<div class="num">${p.main}<small>${p.of}</small></div><div class="bar"><i style="width:${Math.round(p.pct)}%;background:${a.hex}"></i></div><p class="s">${p.sub}</p>`:'<p class="s">meta sem número</p>'}</div>`;
+}
+
+
+/* ================= BUCKET LIST ================= */
+let bkStatus='todos',bkArea='';
+function vBucket(){
+  const it=S.bucket.slice().sort((x,y)=>x.position-y.position),dn=it.filter(x=>x.done),tot=it.length,pct=tot?Math.round(dn.length/tot*100):0;
+  const byArea=AREAS.map(a=>{const l=it.filter(x=>x.area_id===a.id);return{a,t:l.length,d:l.filter(x=>x.done).length}}).filter(x=>x.t);
+  const shown=it.filter(x=>(bkStatus==='todos'||(bkStatus==='feitos'?x.done:!x.done))&&(!bkArea||x.area_id===bkArea));
+  const recent=dn.slice().sort((x,y)=>(y.done_on||'').localeCompare(x.done_on||'')).slice(0,3);
+  const fmt=d=>{if(!d)return '';const p=parse(d);return `${p.getDate()} ${MONTHS[p.getMonth()].slice(0,3)} ${p.getFullYear()}`};
+  const row=x=>{const a=areaOf(x.area_id)||AREAS[0];
+    return `<div class="bk-item ${x.done?'done':''}"><button class="chk ${x.done?'done':''}" data-act="bktoggle" data-id="${x.id}" style="${x.done?`background:${a.hex}`:''}">${x.done?'✓':''}</button>
+      <div style="flex:1;min-width:0"><h4 style="margin:0 0 4px">${esc(x.title)}</h4>
+        <span class="tag" style="background:${hexA(a.hex,.22)};color:${a.ink}">${a.name}</span>${x.done&&x.done_on?` <span class="s" style="font-size:12px">feito em ${fmt(x.done_on)}</span>`:''}
+        ${x.done&&x.note?`<p class="s" style="margin-top:6px;color:var(--ink)">“${esc(x.note)}”</p>`:''}</div>
+      <button class="icon-btn" data-act="bkedit" data-id="${x.id}" aria-label="editar">✎</button></div>`};
+  return `<div class="row sp"><h1>Bucket list</h1><button class="btn small" data-act="bknew">+ novo item</button></div>
+    <p class="eyebrow" style="margin-top:4px">coisas que quero viver</p>
+    <div class="grid g-3" style="margin-top:14px">
+      <div class="card big"><p class="s" style="margin:0">feitos</p><div class="num">${dn.length}<small> / ${tot}</small></div><div class="bar"><i style="width:${pct}%;background:var(--ink)"></i></div><p class="s">${tot?`${pct}% da lista · faltam ${tot-dn.length}`:'comece adicionando um item'}</p></div>
+      <div class="card"><h4>por área</h4>${byArea.map(x=>`<div style="margin-top:9px"><div class="row sp"><span class="s" style="font-weight:700;color:var(--ink)"><i class="dot" style="background:${x.a.hex}"></i> ${x.a.name}</span><span class="s"><b style="color:var(--ink)">${x.d}</b> / ${x.t}</span></div><div class="bar"><i style="width:${Math.round(x.d/x.t*100)}%;background:${x.a.hex}"></i></div></div>`).join('')||'<p class="s">—</p>'}</div>
+      <div class="card"><h4>feitos recentemente</h4>${recent.map(x=>`<div class="li"><span style="flex:1">${esc(x.title)}</span><span class="s" style="font-size:12px">${fmt(x.done_on)}</span></div>`).join('')||'<p class="s">nada ainda. o primeiro vem aí ✨</p>'}</div>
+    </div>
+    <p class="lbl">lista</p>
+    <div class="chips">${['todos','a fazer','feitos'].map(f=>`<button class="chip ${bkStatus===f?'on':''}" data-act="bkstatus" data-f="${f}">${f}</button>`).join('')}</div>
+    <div class="chips">${byArea.map(x=>`<button class="chip ${bkArea===x.a.id?'on':''}" data-act="bkarea" data-a="${x.a.id}">${x.a.name}</button>`).join('')}${bkArea?'<button class="chip" data-act="bkarea" data-a="">limpar filtro</button>':''}</div>
+    <div class="card">${shown.map(row).join('')||'<p class="empty">nada por aqui com esse filtro.</p>'}</div>`;
+}
+function openBucket(id,afterDone){
+  const x=id&&S.bucket.find(b=>b.id===id);
+  FORM=x?{kind:'bk',id:x.id,title:x.title,area:x.area_id,done:x.done,done_on:x.done_on||key(today()),note:x.note||'',after:!!afterDone}
+        :{kind:'bk',title:'',area:bkArea||'hobbies',done:false,done_on:key(today()),note:'',after:false};
+  const F=FORM;
+  openSheet(`<h3>${F.after?'feito! como foi?':F.id?'editar item':'novo item'}</h3>
+    ${F.after?'':`<label class="f">o que eu quero viver</label><input class="t" data-bind="title" value="${esc(F.title)}" placeholder="ex.: acampar">
+    <label class="f">área da vida</label><select class="t" data-bind="area">${AREAS.map(a=>`<option value="${a.id}" ${F.area===a.id?'selected':''}>${a.name}</option>`).join('')}</select>`}
+    ${F.done?`<label class="f">data em que fiz</label><input class="t" type="date" data-bind="done_on" value="${F.done_on}" max="${key(today())}">
+    <label class="f">como foi? (opcional)</label><textarea class="t" data-bind="note" placeholder="uma lembrança, um detalhe...">${esc(F.note)}</textarea>`:''}
+    <button class="btn" data-act="bksave">salvar</button>${F.id&&!F.after?'<button class="btn danger" data-act="bkdel">excluir item</button>':''}`);
+}
+async function saveBucket(){
+  const F=FORM;if(!F.title.trim()){toast('dê um nome ao item');return}
+  const row={title:F.title.trim(),area_id:F.area,done:!!F.done,done_on:F.done?(F.done_on||key(today())):null,note:F.done&&F.note.trim()?F.note.trim():null};
+  if(F.id){const r=await guard(sb.from('bucket_items').update(row).eq('id',F.id));if(r)Object.assign(S.bucket.find(b=>b.id===F.id),row)}
+  else{const r=await guard(sb.from('bucket_items').insert({...row,user_id:S.user.id,position:S.bucket.length}).select());if(r&&r.data)S.bucket.push(...r.data)}
+  closeSheet();render();
+}
+async function toggleBucket(id){
+  const x=S.bucket.find(b=>b.id===id);if(!x)return;
+  const done=!x.done,patch={done,done_on:done?key(today()):null};
+  Object.assign(x,patch);render();
+  await guard(sb.from('bucket_items').update(patch).eq('id',id));
+  if(done)openBucket(id,true);
 }
 
 /* ================= DESAFIOS ================= */
@@ -512,11 +586,9 @@ function vPainel(){
   const humor=[...Array(7)].map((_,i)=>{const d=addDays(t,i-6),j=S.journal[key(d)];return{d,s:j&&j.score}});
   const act=S.challenges.filter(c=>c.status==='active');
   return `<div class="hero">${CAT}<div><p class="eyebrow">${dateLine(t)} · ${q.label} · dia ${dayN} de ${tot}</p><h1>${greet()}, Vic!</h1></div></div>
-    <div class="mantra">${MANTRA}</div>
     <div class="intent"><small>intenção de 2027</small>${INTENTION}</div>
     <p class="lbl">${priTitle}</p>
     ${preview}<div class="grid g-3" style="margin-top:${preview?12:0}px">${pri.map(g=>goalCard(g,true)).join('')||'<p class="empty">defina suas 3 prioridades em quarters.</p>'}</div>
-    ${vRoda()}
     <p class="lbl">como estou indo · esta semana</p><div class="grid g-auto">${areasHtml}</div>
     <div class="grid g-2" style="margin-top:12px">
       <div class="card"><p class="lbl" style="margin-top:0">gratidões recentes</p>${grat.map(x=>`<div class="li">🌸 ${esc(x)}</div>`).join('')||'<p class="empty">suas gratidões aparecem aqui depois do fechamento do dia.</p>'}<a href="#diario" class="s" style="font-size:12px;font-weight:800;color:var(--soft)">ver diário →</a></div>
@@ -526,11 +598,12 @@ function vPainel(){
       <a class="card" href="#desafios"><h4>◎ desafios</h4>${act.map(c=>`<div class="li"><span style="flex:1">${esc(c.name)}</span><b>dia ${chProgress(c).elapsed}/${c.days}</b></div>`).join('')||'<p class="s">nenhum desafio ativo. criar um →</p>'}</a>
       <a class="card" href="#quarters"><h4>⌛ quarters</h4><p class="s">metas e histórico de cada trimestre.</p></a>
     </div>
+    ${vRoda()}
     <div class="quote"><span>🐻‍❄️</span>You’re never a failure! Don’t ever think like that. Proud of you. ⋆˙</div>`;
 }
 function vAreas(){
   return `<h1>Áreas</h1><p class="eyebrow" style="margin-top:4px">esta semana</p>
-  <div class="row" style="margin:12px 0"><a class="btn ghost small" href="#desafios" style="text-decoration:none">◎ desafios</a><a class="btn ghost small" href="#quarters" style="text-decoration:none">⌛ quarters</a></div>
+  <div class="row" style="margin:12px 0"><a class="btn ghost small" href="#desafios" style="text-decoration:none">◎ desafios</a><a class="btn ghost small" href="#bucket" style="text-decoration:none">✦ bucket list</a><a class="btn ghost small" href="#quarters" style="text-decoration:none">⌛ quarters</a></div>
   <div class="grid g-auto">${AREAS.map(a=>{const hs=HABITS.filter(h=>h.area===a.id),w=areaWeek(a.id,wkStart(today()));
     return hs.length?`<a class="card" href="#area/${a.id}"><h4><span class="dot" style="background:${a.hex}"></span> ${a.name}</h4><div class="num">${w==null?0:Math.round(w*100)}%</div></a>`
     :`<a class="card dim" href="#area/${a.id}"><h4><span class="dot" style="background:${a.hex}"></span> ${a.name}</h4><p class="s">vazia por enquanto</p></a>`}).join('')}</div>`;
@@ -593,6 +666,43 @@ async function saveWheel(){
   toast('roda atualizada ✨');
 }
 let areaWeekStart=wkStart(new Date());
+
+/* ---- progresso por hábito (semana + mês) ---- */
+let areaHab={},areaMonth=null;
+function longestStreak(h){
+  const t=today();let best=0,run=0;
+  if(h.freq==='times'){
+    for(let w=wkStart(APP_START);w<=wkStart(t);w=addDays(w,7)){let c=0;for(let i=0;i<7;i++)if(isOk(stat(h.id,key(addDays(w,i)))))c++;
+      if(c>=h.target){run++;best=Math.max(best,run)}else if(!sameDay(w,wkStart(t)))run=0}
+    return best}
+  if(h.freq==='weekly'){
+    let d=new Date(APP_START);while(d.getDay()!==h.dow)d=addDays(d,1);
+    for(;d<=t;d=addDays(d,7)){if(isOk(stat(h.id,key(d)))){run++;best=Math.max(best,run)}else if(!sameDay(d,t))run=0}
+    return best}
+  for(let d=APP_START;d<=t;d=addDays(d,1)){if(isOk(stat(h.id,key(d)))){run++;best=Math.max(best,run)}else if(!sameDay(d,t))run=0}
+  return best;
+}
+function areaMonthHtml(a,hs,t){
+  const h=hs.find(x=>x.id===areaHab[a.id])||hs[0];
+  if(!areaMonth)areaMonth=new Date(t.getFullYear(),t.getMonth(),1);
+  const m=areaMonth,first=new Date(m.getFullYear(),m.getMonth(),1),n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+  const unit=h.freq==='daily'?['dia','dias']:['semana','semanas'];
+  const cur=streak(h),rec=longestStreak(h);
+  let cells='';for(let i=0;i<first.getDay();i++)cells+='<i></i>';
+  let marked=0;
+  for(let d=1;d<=n;d++){const dt=new Date(m.getFullYear(),m.getMonth(),d),s=stat(h.id,key(dt));if(isOk(s))marked++;
+    cells+=`<button class="${s||''} ${sameDay(dt,t)?'today':''}" data-act="cycle" data-h="${h.id}" data-d="${key(dt)}" ${canEdit(dt)?'':'disabled'} style="${s==='done'?`background:${a.hex};color:#3b3a47;font-weight:800`:''}">${d}</button>`}
+  const w0=wkStart(t),thisW=areaWeek(a.id,w0),lastW=areaWeek(a.id,addDays(w0,-7)),pc=v=>v==null?'—':Math.round(v*100)+'%';
+  return `<p class="lbl">semana</p>
+    <div class="stats"><div class="stat"><b>${pc(thisW)}</b><span>esta semana</span></div><div class="stat"><b>${pc(lastW)}</b><span>semana passada</span></div><div class="stat"><b>${hs.reduce((c,x)=>c+(weekFrac(x,w0)>=1?1:0),0)}/${hs.length}</b><span>hábitos completos na semana</span></div></div>
+    <p class="lbl">mês · por hábito</p>
+    <div class="chips">${hs.map(x=>`<button class="chip ${x.id===h.id?'on':''}" data-act="areahab" data-h="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="card">
+      <div class="week-nav"><button class="arrow" data-act="mo" data-n="-1">‹</button><b>${MONTHS[m.getMonth()]} ${m.getFullYear()}</b><button class="arrow" data-act="mo" data-n="1">›</button></div>
+      <div class="mcal">${DOW.map(x=>`<span class="dw">${x}</span>`).join('')}${cells}</div>
+    </div>
+    <div class="stats"><div class="stat"><b>${cur}</b><span>${cur===1?unit[0]:unit[1]} seguidos · atual</span></div><div class="stat"><b>${rec}</b><span>${rec===1?unit[0]:unit[1]} · recorde</span></div><div class="stat"><b>${marked}</b><span>${marked===1?'dia marcado':'dias marcados'} no mês</span></div></div>`;
+}
 function vArea(id){
   const a=areaOf(id);if(!a)return '<p class="empty">área não encontrada.</p>';
   const hs=HABITS.filter(h=>h.area===id),t=today(),ws=areaWeekStart;
@@ -605,14 +715,13 @@ function vArea(id){
     return `<div class="card"><h4>${esc(h.name)}</h4><p class="s">${repeatLabel(h)} · constância ${c}% · ${streakLabel(h)}</p>
       <div class="days">${cells}</div><div class="bar"><i style="width:${c}%;background:${a.hex}"></i></div>
       <p class="s">${h.light?`versão leve: ${esc(h.light)}`:'sem versão leve'}</p></div>`};
-  const weeks=[...Array(8)].map((_,i)=>{const w=addDays(wkStart(t),-7*(7-i)),f=areaWeek(id,w);return{w,f}});
   return `<p class="eyebrow">área</p><h1><span class="dot" style="background:${a.hex};width:13px;height:13px"></span> ${a.name}</h1>
     ${goals.length?`<p class="lbl">metas</p><div class="grid g-3">${goals.map(g=>goalCard(g,false)).join('')}</div>`:''}
     ${hs.length?`<p class="lbl">hábitos</p>
       <div class="week-nav"><button class="arrow" data-act="wk" data-n="-1">‹</button><b>${weekLbl}</b><button class="arrow" data-act="wk" data-n="1">›</button></div>
       <p class="s" style="font-size:11.5px;color:var(--soft);font-weight:600">toque num dia: feito → versão leve → não fiz → limpar</p>
       <div class="grid g-2" style="margin-top:8px">${hs.map(hcard).join('')}</div>
-      <p class="lbl">últimas 8 semanas</p><div class="card"><div class="bars">${weeks.map(x=>`<div><i class="${x.f==null?'none':''}" style="height:${x.f==null?6:Math.max(4,Math.round(x.f*100))}%;background:${x.f==null?'':a.hex}"></i>${x.w.getDate()}/${x.w.getMonth()+1}</div>`).join('')}</div></div>`
+      ${areaMonthHtml(a,hs,t)}`
     :'<div class="card dim" style="margin-top:14px"><p class="s">Essa área ainda não tem hábitos. Quando quiser começar, me peça pra adicionar.</p></div>'}`;
 }
 function vDesafios(){
@@ -650,11 +759,11 @@ function vQuarters(){
       return `<div class="card ${g.priority?'big':''}"><div class="row sp"><span class="tag" style="background:${hexA(a.hex,.15)};color:${a.ink}">${a.name}${g.priority?' · prioridade '+g.priority:''}</span>
         ${editable?`<span><button class="icon-btn" data-act="goaledit" data-id="${g.id}">✎</button></span>`:''}</div>
         <h4 style="margin-top:8px;font-size:15px">${esc(g.title)}</h4>
-        ${p?`<div class="row sp"><div class="num">${p.main}<small>${p.of}</small></div>${g.kind==='amount'&&editable?`<button class="btn small" data-act="saving" data-id="${g.id}">+ guardei R$</button>`:''}</div><div class="bar"><i style="width:${Math.round(p.pct)}%;background:${a.hex}"></i></div><p class="s">${p.sub}</p>`:''}</div>`}).join('')||'<p class="empty">nenhuma meta nesse quarter ainda.</p>'}</div>`;
+        ${g.kind==='multi'?goalPartsHtml(g,a):p?`<div class="row sp"><div class="num">${p.main}<small>${p.of}</small></div>${g.kind==='amount'&&editable?`<button class="btn small" data-act="saving" data-id="${g.id}">+ guardei R$</button>`:''}</div><div class="bar"><i style="width:${Math.round(p.pct)}%;background:${a.hex}"></i></div><p class="s">${p.sub}</p>`:''}</div>`}).join('')||'<p class="empty">nenhuma meta nesse quarter ainda.</p>'}</div>`;
 }
 
 /* ================= RENDER + ROTAS ================= */
-const NAV=[['painel','▦','visão geral'],['hoje','☺','hoje'],['desafios','◎','desafios'],['diario','✎','diário'],['quarters','⌛','quarters']];
+const NAV=[['painel','▦','visão geral'],['hoje','☺','hoje'],['desafios','◎','desafios'],['diario','✎','diário'],['quarters','⌛','quarters'],['bucket','✦','bucket list']];
 function route(){const h=(location.hash||'').replace('#','');return h||(window.innerWidth>=900?'painel':'hoje')}
 function render(){
   if(!S.user)return;
@@ -663,7 +772,7 @@ function render(){
   $('#side').innerHTML=side;
   const bt=[['hoje','hoje'],['painel','painel'],['areas','áreas'],['diario','diário']];
   $('#bottom').innerHTML=bt.map(b=>`<a href="#${b[0]}" class="${page===b[0]||(b[0]==='areas'&&page==='area')?'on':''}">${b[1]}</a>`).join('');
-  const views={hoje:vHoje,painel:vPainel,areas:vAreas,desafios:vDesafios,diario:vDiario,quarters:vQuarters};
+  const views={hoje:vHoje,painel:vPainel,areas:vAreas,desafios:vDesafios,diario:vDiario,quarters:vQuarters,bucket:vBucket};
   const html=page==='area'?vArea(arg):(views[page]||vHoje)();
   const y=window.scrollY;$('#view').innerHTML=html;window.scrollTo(0,y);
   hydrateCovers();
@@ -671,9 +780,19 @@ function render(){
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 
 /* ================= SHEET ================= */
-function openSheet(html){$('#sheet').innerHTML=html;$('#sheet-bg').classList.remove('hidden')}
+function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#sheet-bg').classList.remove('hidden')}
 function closeSheet(){$('#sheet-bg').classList.add('hidden');$('#sheet').innerHTML='';FORM={}}
 $('#sheet-bg').addEventListener('click',e=>{if(e.target.id==='sheet-bg')closeSheet()});
+(function(){
+  const sh=$('#sheet');let y0=null,dy=0,t0=0;
+  const free=t=>!(t.closest&&t.closest('input,select,textarea,[type=range]'));
+  sh.addEventListener('touchstart',e=>{if(!free(e.target)||sh.scrollTop>0||e.touches.length!==1){y0=null;return}y0=e.touches[0].clientY;dy=0;t0=Date.now();sh.style.transition='none'},{passive:true});
+  sh.addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy<=0){dy=0;sh.style.transform='';return}sh.style.transform=`translateY(${dy}px)`;if(e.cancelable)e.preventDefault()},{passive:false});
+  const end=()=>{if(y0==null)return;const fast=dy/Math.max(1,Date.now()-t0)>.6;y0=null;sh.style.transition='transform .2s ease';
+    if(dy>110||(fast&&dy>40)){sh.style.transform='translateY(100%)';setTimeout(()=>{closeSheet();sh.style.transform='';sh.style.transition=''},180)}
+    else{sh.style.transform='';setTimeout(()=>{sh.style.transition=''},220)}dy=0};
+  sh.addEventListener('touchend',end);sh.addEventListener('touchcancel',end);
+})();
 
 /* --- fechar o dia --- */
 function openRitual(dayKey){
@@ -707,8 +826,8 @@ async function saveRitual(){
 /* --- metas --- */
 function openGoal(id){
   const g=S.goals.find(x=>x.id===id),q=(qSel||qInfo(today()).label);
-  FORM=g?{kind:'goal',id:g.id,quarter:g.quarter,area:g.area_id,title:g.title,gk:g.kind,habit:g.habit_id||'',target:g.target??'',priority:g.priority||0}
-        :{kind:'goal',quarter:q,area:'saude_fisica',title:'',gk:'weekly',habit:'academia',target:3,priority:0};
+  FORM=g?{kind:'goal',id:g.id,quarter:g.quarter,area:g.area_id,title:g.title,gk:g.kind,habit:g.habit_id||'',habs:[...(g.habit_ids||[])],target:g.target??'',priority:g.priority||0}
+        :{kind:'goal',quarter:q,area:'saude_fisica',title:'',gk:'weekly',habit:'academia',habs:[],target:3,priority:0};
   renderGoal();
 }
 function renderGoal(){
@@ -718,7 +837,8 @@ function renderGoal(){
     <label class="f">área</label><select class="t" data-bind="area">${AREAS.map(a=>`<option value="${a.id}" ${F.area===a.id?'selected':''}>${a.name}</option>`).join('')}</select>
     <label class="f">tipo</label><select class="t" data-bind="gk" data-rerender="1">
       <option value="weekly" ${F.gk==='weekly'?'selected':''}>hábito: x vezes por semana</option><option value="daily" ${F.gk==='daily'?'selected':''}>hábito: todo dia</option>
-      <option value="amount" ${F.gk==='amount'?'selected':''}>guardar um valor (R$)</option><option value="text" ${F.gk==='text'?'selected':''}>texto livre (sem número)</option></select>
+      <option value="amount" ${F.gk==='amount'?'selected':''}>guardar um valor (R$)</option><option value="multi" ${F.gk==='multi'?'selected':''}>vários hábitos juntos</option><option value="text" ${F.gk==='text'?'selected':''}>texto livre (sem número)</option></select>
+    ${F.gk==='multi'?`<label class="f">hábitos dessa meta</label><div class="chips">${HABITS.map(h=>`<button type="button" class="chip ${F.habs.includes(h.id)?'on':''}" data-act="goalhab" data-h="${h.id}">${esc(h.name)}</button>`).join('')}</div>`:''}
     ${F.gk==='weekly'||F.gk==='daily'?`<label class="f">hábito ligado</label><select class="t" data-bind="habit">${HABITS.map(h=>`<option value="${h.id}" ${F.habit===h.id?'selected':''}>${esc(h.name)}</option>`).join('')}</select>`:''}
     ${F.gk==='weekly'||F.gk==='amount'?`<label class="f">${F.gk==='amount'?'valor da meta (R$)':'vezes por semana'}</label><input class="t" type="number" inputmode="decimal" data-bind="target" value="${esc(F.target)}">`:''}
     <label class="f">prioridade do quarter</label><select class="t" data-bind="priority"><option value="0">nenhuma</option>${[1,2,3].map(n=>`<option value="${n}" ${+F.priority===n?'selected':''}>prioridade ${n}</option>`).join('')}</select>
@@ -726,7 +846,8 @@ function renderGoal(){
 }
 async function saveGoal(){
   const F=FORM;if(!F.title.trim()){toast('dê um título à meta');return}
-  const row={quarter:F.quarter,area_id:F.area,title:F.title.trim(),kind:F.gk,habit_id:(F.gk==='weekly'||F.gk==='daily')?F.habit:null,target:(F.gk==='weekly'||F.gk==='amount')?(+F.target||null):null,priority:+F.priority||null};
+  const row={quarter:F.quarter,area_id:F.area,title:F.title.trim(),kind:F.gk,habit_id:(F.gk==='weekly'||F.gk==='daily')?F.habit:null,habit_ids:F.gk==='multi'?F.habs:[],target:(F.gk==='weekly'||F.gk==='amount')?(+F.target||null):null,priority:+F.priority||null};
+  if(F.gk==='multi'&&!row.habit_ids.length){toast('escolha ao menos um hábito');return}
   if(F.gk==='amount'&&!row.target){toast('informe o valor da meta');return}
   if(row.priority){for(const o of S.goals.filter(g=>g.quarter===F.quarter&&g.priority===row.priority&&g.id!==F.id)){o.priority=null;await guard(sb.from('goals').update({priority:null}).eq('id',o.id))}}
   if(F.id){const r=await guard(sb.from('goals').update(row).eq('id',F.id));if(r)Object.assign(S.goals.find(g=>g.id===F.id),row)}
@@ -831,6 +952,8 @@ document.addEventListener('click',async e=>{
     if(next==='light'&&!canLight(h,d))next='skip';
     await setStatus(hid,d,next);return;
   }
+  if(a==='areahab'){const ar=route().split('/')[1];areaHab[ar]=hid;render();return}
+  if(a==='mo'){areaMonth=new Date(areaMonth.getFullYear(),areaMonth.getMonth()+(+el.dataset.n),1);render();return}
   if(a==='wk'){areaWeekStart=addDays(areaWeekStart,7*(+el.dataset.n));render();return}
   if(a==='account'){e.preventDefault();openAccount();return}
   if(a==='close'){closeSheet();return}
@@ -851,6 +974,14 @@ document.addEventListener('click',async e=>{
   if(a==='saving'){openSaving(el.dataset.id);return}
   if(a==='savingadd'){const v=+FORM.amount;if(!(v>0)){toast('informe um valor');return}const r=await guard(sb.from('savings').insert({user_id:S.user.id,goal_id:FORM.id,amount:v,day:key(today())}).select());if(r&&r.data){S.savings.push(...r.data);FORM.amount='';renderSaving();render()}return}
   if(a==='savingdel'){const id=el.dataset.id;await guard(sb.from('savings').delete().eq('id',id));S.savings=S.savings.filter(s=>s.id!==id);renderSaving();render();return}
+  if(a==='goalhab'){const i=FORM.habs.indexOf(hid);i<0?FORM.habs.push(hid):FORM.habs.splice(i,1);el.classList.toggle('on',i<0);return}
+  if(a==='bknew'){openBucket();return}
+  if(a==='bkedit'){openBucket(el.dataset.id);return}
+  if(a==='bktoggle'){await toggleBucket(el.dataset.id);return}
+  if(a==='bksave'){await saveBucket();return}
+  if(a==='bkdel'){if(!confirm('excluir este item?'))return;const id=FORM.id;await guard(sb.from('bucket_items').delete().eq('id',id));S.bucket=S.bucket.filter(b=>b.id!==id);closeSheet();render();return}
+  if(a==='bkstatus'){bkStatus=el.dataset.f;render();return}
+  if(a==='bkarea'){bkArea=el.dataset.a;render();return}
   if(a==='wheelnew'){openWheel();return}
   if(a==='wheelsave'){await saveWheel();return}
   if(a==='wheelsel'){wheelSel=el.dataset.m;render();return}
