@@ -71,6 +71,16 @@ h1{font-size:22px;font-weight:800;line-height:1.15}
 a.card{text-decoration:none;color:inherit;display:block}
 /* habit rows + swipe */
 .list{display:flex;flex-direction:column;gap:8px}
+.wstrip{display:grid;grid-template-columns:30px repeat(7,1fr) 30px;gap:5px;align-items:center;margin:2px 0 14px}
+.wstrip .arrow{width:30px;height:30px;padding:0}
+.wstrip .arrow:disabled{opacity:.3}
+.day.sel{background:var(--ink)}.day.sel,.day.sel b{color:#fff}
+.day .pip{width:6px;height:6px;border-radius:50%;background:transparent;margin-top:1px}
+.day .pip.part{background:var(--amber)}.day .pip.full{background:#7fcf9f}
+.day.sel .pip.part{background:#f3d08a}
+.day:disabled .pip{background:transparent}
+.pastbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--amber);color:var(--amberink);border-radius:14px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:12px}
+.pastbar button{border:0;background:var(--ink);color:#fff;border-radius:20px;padding:7px 13px;font-size:12px;font-weight:800;white-space:nowrap}
 .swipe-wrap{position:relative;border-radius:16px;overflow:hidden}
 .swipe-actions{position:absolute;right:0;top:0;bottom:0;width:var(--aw,132px);display:flex}
 .sa{flex:1;border:none;font-size:11px;font-weight:800;line-height:1.2;text-align:center}
@@ -564,14 +574,27 @@ function importBanner(){
   const days=new Set(rows.map(r=>r.day)).size;
   return `<div class="banner">📥 achei ${days} dia${days>1?'s':''} de check do app antigo neste aparelho.<button data-act="import">importar</button></div>`;
 }
+let hojeDay=null;
+function dayPip(d){
+  if(d>today())return '';
+  const hs=HABITS.filter(h=>scheduledOn(h,d));if(!hs.length)return '';
+  const n=hs.filter(h=>isOk(stat(h.id,key(d)))).length;
+  return n===hs.length?'full':n>0?'part':'';
+}
 function vHoje(){
-  const t=today(),hs=HABITS.filter(h=>scheduledOn(h,t)),done=hs.filter(h=>isOk(stat(h.id,key(t)))).length;
+  const T=today(),t=hojeDay||T,past=!sameDay(t,T),hs=HABITS.filter(h=>scheduledOn(h,t)),done=hs.filter(h=>isOk(stat(h.id,key(t)))).length;
   let hint='';try{if(localStorage.getItem('hint_v3')!=='1')hint='<p class="empty" style="text-align:center">dica: arraste um hábito pra esquerda pra “versão leve” ou “não fiz”.</p>'}catch(e){}
-  return `<div class="hero">${CAT}<div><p class="eyebrow">${dateLine(t)}</p><h1>${greet()}, Vic!</h1></div><button class="icon-btn" data-act="account" aria-label="conta">⚙</button></div>
-    <div class="mantra">${MANTRA}</div>${importBanner()}
-    <p class="lbl">hoje · ${done} de ${hs.length}</p>
-    <div class="list">${hs.map(h=>habitRow(h,t)).join('')||'<p class="empty">nada pra hoje.</p>'}</div>${hint}
-    <div class="row" style="margin-top:20px"><button class="btn ghost small" data-act="ritual">fechar o dia ✎</button></div>`;
+  const ws=wkStart(t),first=wkStart(APP_START),lastW=wkStart(T);
+  const strip=`<div class="wstrip"><button class="arrow" data-act="hday-wk" data-n="-1" ${ws<=first?'disabled':''} aria-label="semana anterior">‹</button>${[...Array(7)].map((_,i)=>{const d=addDays(ws,i),ok=canEdit(d);
+    return `<button class="day ${sameDay(d,t)?'sel':''} ${sameDay(d,T)?'today':''}" data-act="hday" data-d="${key(d)}" ${ok?'':'disabled'}>${DOW[d.getDay()]}<b>${d.getDate()}</b><i class="pip ${dayPip(d)}"></i></button>`}).join('')}<button class="arrow" data-act="hday-wk" data-n="1" ${ws>=lastW?'disabled':''} aria-label="próxima semana">›</button></div>`;
+  const head=past?`<p class="eyebrow">${DOW[t.getDay()]}, ${t.getDate()} ${MONTHS[t.getMonth()].slice(0,3)}</p><h1>registrando um dia anterior</h1>`:`<p class="eyebrow">${dateLine(t)}</p><h1>${greet()}, Vic!</h1>`;
+  return `<div class="hero">${CAT}<div>${head}</div><button class="icon-btn" data-act="account" aria-label="conta">⚙</button></div>
+    ${past?'':`<div class="mantra">${MANTRA}</div>`}${importBanner()}
+    ${strip}
+    ${past?`<div class="pastbar"><span>você está editando ${DOW[t.getDay()]}, ${t.getDate()}/${t.getMonth()+1}</span><button data-act="hday-today">voltar pra hoje</button></div>`:''}
+    <p class="lbl">${past?'esse dia':'hoje'} · ${done} de ${hs.length}</p>
+    <div class="list">${hs.map(h=>habitRow(h,t)).join('')||'<p class="empty">nada pra esse dia.</p>'}</div>${hint}
+    ${past?'':'<div class="row" style="margin-top:20px"><button class="btn ghost small" data-act="ritual">fechar o dia ✎</button></div>'}`;
 }
 function vPainel(){
   const t=today(),q=qInfo(t),tot=daysBetween(q.start,q.end)+1,dayN=daysBetween(q.start,t)+1;
@@ -766,6 +789,7 @@ function vQuarters(){
 const NAV=[['painel','▦','visão geral'],['hoje','☺','hoje'],['desafios','◎','desafios'],['diario','✎','diário'],['quarters','⌛','quarters'],['bucket','✦','bucket list']];
 function route(){const h=(location.hash||'').replace('#','');return h||(window.innerWidth>=900?'painel':'hoje')}
 function render(){
+  if(route().split('/')[0]!=='hoje')hojeDay=null;
   if(!S.user)return;
   const r=route(),[page,arg]=r.split('/');
   const side=`<p class="logo">🌿 painel da vida</p>${NAV.map(n=>`<a href="#${n[0]}" class="${page===n[0]?'on':''}">${n[1]} ${n[2]}</a>`).join('')}<p class="sec">áreas</p>${AREAS.map(a=>`<a href="#area/${a.id}" class="${page==='area'&&arg===a.id?'on':''}"><i class="dot" style="background:${a.hex}"></i>${a.name}</a>`).join('')}<p class="sec">conta</p><a href="#" data-act="account">⚙ ajustes</a>`;
@@ -940,6 +964,9 @@ async function doImport(){
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-act]');if(!el)return;
   const a=el.dataset.act,hid=el.dataset.h,dk=el.dataset.d;
+  if(a==='hday'){hojeDay=parse(dk);if(sameDay(hojeDay,today()))hojeDay=null;render();return}
+  if(a==='hday-wk'){const base=hojeDay||today();let d=addDays(base,7*(+el.dataset.n));if(d>today())d=today();if(d<APP_START)d=new Date(APP_START);hojeDay=sameDay(d,today())?null:d;render();return}
+  if(a==='hday-today'){hojeDay=null;render();return}
   if(a==='more'){const w=el.closest('.swipe-wrap');document.querySelectorAll('.swipe-wrap.open').forEach(x=>{if(x!==w)x.classList.remove('open')});w.classList.toggle('open');return}
   if(a==='toggle'){const s=stat(hid,dk);await setStatus(hid,parse(dk),s==='done'?null:'done');return}
   if(a==='light'){await setStatus(hid,parse(dk),'light');return}
