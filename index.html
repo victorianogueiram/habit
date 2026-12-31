@@ -847,7 +847,7 @@ function vQuarters(){
 }
 
 /* ================= RENDER + ROTAS ================= */
-const NAV_GROUPS=[['dia a dia',[['hoje','hoje'],['painel','visão geral'],['diario','diário'],['evolucao','evolução']]],['planejar',[['quarters','quarters'],['desafios','desafios'],['bucket','bucket list']]],['finanças',[['fin','visão geral'],['fin/transacoes','transações'],['fin/despesas','despesas'],['fin/decidir','decidir'],['fin/parcelas','parcelas'],['fin/recorrentes','assinaturas'],['fin/metas','metas'],['fin/reserva','reserva'],['fin/ajustes','ajustes']]]];
+const NAV_GROUPS=[['dia a dia',[['hoje','hoje'],['painel','visão geral'],['diario','diário'],['evolucao','evolução']]],['planejar',[['quarters','quarters'],['desafios','desafios'],['bucket','bucket list']]],['finanças',[['fin','visão geral'],['fin/transacoes','transações'],['fin/despesas','despesas'],['fin/parcelas','parcelas'],['fin/recorrentes','assinaturas'],['fin/metas','metas'],['fin/reserva','reserva']]]];
 function route(){const h=(location.hash||'').replace('#','');return h||(window.innerWidth>=900?'painel':'hoje')}
 function render(){
   if(route().split('/')[0]!=='hoje')hojeDay=null;
@@ -868,7 +868,7 @@ function render(){
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 
 /* ================= FINANÇAS (carregadas só quando você abre a seção) ================= */
-const FIN_V='1',FIN={css:null,loading:null};
+const FIN_V='2',FIN={css:null,loading:null};let FINEMB=false;
 function finLoad(){
   if(window.FinApp&&FIN.css)return Promise.resolve();
   return FIN.loading=FIN.loading||(async()=>{
@@ -879,6 +879,7 @@ function finLoad(){
 }
 function vFin(){return '<div id="finHost"><p class="s" style="padding:20px 4px">carregando finanças…</p></div>'}
 function mountFin(arg){
+  if(arg==='decidir'||arg==='ajustes'){location.replace('#fin');return}
   const host=$('#finHost');if(!host)return;
   finLoad().then(()=>{
     const h=$('#finHost');if(!h||h.shadowRoot||route().split('/')[0]!=='fin')return;
@@ -886,9 +887,17 @@ function mountFin(arg){
   }).catch(()=>{const h=$('#finHost');if(h)h.innerHTML='<p class="s" style="padding:20px 4px">não consegui carregar as finanças. confira a internet e recarregue a página.</p>'});
 }
 
+/* ajustes de finanças moram dentro de "ajustes" (conta), lá embaixo */
+function mountFinSettings(){
+  finLoad().then(()=>{
+    const h=$('#finSetHost');if(!h||h.shadowRoot)return;
+    h.innerHTML='';FinApp.mount(h,{sb,user:S.user,page:'ajustes',embed:true,css:FIN.css});
+  }).catch(()=>{const h=$('#finSetHost');if(h)h.innerHTML='<p class="s" style="padding:8px 0">não consegui carregar as configurações de finanças. confira a internet e tente de novo.</p>'});
+}
+
 /* ================= SHEET ================= */
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#sheet-bg').classList.remove('hidden')}
-function closeSheet(){$('#sheet-bg').classList.add('hidden');$('#sheet').innerHTML='';FORM={}}
+function closeSheet(){$('#sheet-bg').classList.add('hidden');$('#sheet').innerHTML='';FORM={};if(FINEMB){FINEMB=false;if(route().split('/')[0]==='fin')render()}}
 $('#sheet-bg').addEventListener('click',e=>{if(e.target.id==='sheet-bg')closeSheet()});
 (function(){
   const sh=$('#sheet');let y0=null,dy=0,t0=0;
@@ -1032,7 +1041,9 @@ function openAccount(){
   const rows=oldData();
   openSheet(`<h3>ajustes</h3><p class="s" style="font-size:13px;color:var(--soft);font-weight:600">username: ${esc(userName())}</p>
     ${rows.length?`<button class="btn ghost" data-act="import">📥 importar dados do app antigo (${new Set(rows.map(r=>r.day)).size} dias)</button>`:''}
-    <button class="btn danger" data-act="logout">sair</button><button class="btn ghost" data-act="close">fechar</button>`);
+    <p class="lbl" style="margin-top:20px">finanças</p><div id="finSetHost"><p class="s" style="padding:8px 0">carregando…</p></div>
+    <button class="btn danger" data-act="logout" style="margin-top:18px">sair</button><button class="btn ghost" data-act="close">fechar</button>`);
+  FINEMB=true;mountFinSettings();
 }
 async function doImport(){
   const rows=oldData().map(r=>({...r,user_id:S.user.id}));

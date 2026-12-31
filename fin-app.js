@@ -187,12 +187,13 @@
   }
 
   /* ---------- renderização ---------- */
-  const TABS = [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['decidir', 'Decidir'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva'], ['ajustes', 'Ajustes']];
+  const TABS = [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva']];
   const TITLES = { resumo: 'Visão geral', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', parcelas: 'Parcelamentos', recorrentes: 'Assinaturas', metas: 'Metas', reserva: 'Reserva de emergência', ajustes: 'Ajustes' };
   const selbarHtml = () => (view.selMode && view.name === 'transacoes') ? '<div class="selbar" id="selbar"><button class="btn small" data-act="bulkCat">Categoria (' + view.sel.size + ')</button><button class="btn small danger" data-act="bulkDel">Excluir</button><button class="btn small ghost" data-act="selAll">Todos</button></div>' : '';
   function render() {
     const w = $('wrap'); if (!w) return;
-    if (!TITLES[view.name]) view.name = 'resumo';
+    if (CTX && CTX.embed) { w.classList.add('embed'); w.innerHTML = '<main id="view" class="v-ajustes">' + vAjustes() + '</main>'; return; }
+    if (view.name === 'decidir' || view.name === 'ajustes' || !TITLES[view.name]) view.name = 'resumo';
     const fn = { resumo: vResumo, orcamento: vOrcamento, transacoes: vTransacoes, despesas: vDespesas, decidir: vDecidir, parcelas: vParcelas, recorrentes: vRecorrentes, metas: vMetas, reserva: vReserva, ajustes: vAjustes }[view.name];
     const fab = ['resumo', 'transacoes'].includes(view.name) && !view.selMode ? '<button id="fab" class="fab" data-act="plus" aria-label="Adicionar">+</button>' : '';
     const y = window.scrollY;
@@ -226,6 +227,8 @@
   const kpi = (label, val, sub, cls, act) => '<div class="card kpi' + (act ? ' tap' : '') + '"' + (act ? ' data-act="' + act + '"' : '') + '><h4>' + label + '</h4><div class="num ' + (cls || '') + '">' + val + '</div>' + (sub ? '<p class="s">' + sub + '</p>' : '') + '</div>';
   const quickBtn = (act, icn, t, d) => '<button data-act="' + act + '"><span class="qi">' + ic(icn) + '</span><span class="qt"><b>' + t + '</b>' + (d ? '<small>' + d + '</small>' : '') + '</span></button>';
   const miniTx = (t) => { const co = catObj(t.cat); return '<div class="mrow" data-act="txTap" data-id="' + t.id + '"><span class="mi" style="background:' + co.color + '22;color:' + co.color + '">' + catIc(t.cat) + '</span><span class="mt"><b>' + esc(t.nome) + '</b><small>' + dm(t.data) + ' · ' + esc(t.cat || 'sem categoria') + '</small></span><span class="amt ' + (t.valor > 0 && !t.transfer ? 'pos' : '') + '">' + brl(t.valor) + '</span></div>'; };
+  const dotC = (c) => '<span class="dot" style="background:' + c + '"></span>';
+  const kshort = (n) => n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',').replace(',0', '') + 'k' : String(Math.round(n));
   function diaData(v) {
     if (v.posso == null || v.month !== E.ym(today())) return null;
     const now = new Date(), fim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), dias = Math.max(1, fim - now.getDate() + 1);
@@ -235,7 +238,6 @@
   }
   function vResumo() {
     const m = currentMonth(), ref = refDate(); const v = E.visaoMes(S, ref); const al = E.alertas(S, today());
-    if (!S.tx.length && !S.contas.length && !S.assinaturas.length && !S.settings.renda) return '<div class="card hero-c">' + illo('coins') + '<h2>Vamos começar</h2><p class="muted small" style="margin-bottom:14px">Informe o que você tem na conta e lance suas receitas e gastos quando quiser. A fatura do cartão é opcional, envie se e quando preferir.</p><div class="quick"><button data-act="importBk"><span class="qi">' + ic('file-arrow-up') + '</span><span class="qt"><b>Já usava o Fintrack? Importar meu backup</b></span></button>' + quickBtn('saldoEdit', 'wallet', 'O que tenho na conta') + quickBtn('newExpense', 'receipt', 'Lançar gasto') + quickBtn('newIncome', 'coins', 'Lançar receita') + quickBtn('pickPrint', 'image', 'Enviar print do celular') + quickBtn('pickExtrato', 'wallet', 'Enviar extrato da conta') + quickBtn('pickFile', 'credit-card', 'Enviar fatura do cartão') + '</div></div>' + (S.settings.renda ? '' : '<div class="card"><h2>Renda mensal</h2><p class="muted small" style="margin-bottom:10px">Com a renda eu calculo quanto você ainda pode gastar no mês.</p><button class="btn small" data-act="rendaEdit">Informar renda</button></div>');
     const iso = (f) => f.vencimentoISO || (f.vencimento ? f.vencimento.slice(6) + '-' + f.vencimento.slice(3, 5) + '-' + f.vencimento.slice(0, 2) : '');
     const cartaoAberto = () => {
       if (m !== E.ym(today())) return null;
@@ -247,8 +249,9 @@
     };
     const ca = cartaoAberto(), st = S.settings;
     const somaConta = (cc) => S.tx.filter((t) => E.ym(t.data) === m && E.isExpense(t) && (t.conta === 'cartao') === cc).reduce((s, t) => s - t.valor, 0);
-    const dia = diaData(v);
+    const dia = diaData(v), vazio = !S.tx.length && !S.contas.length && !S.assinaturas.length && !st.renda;
     let h = monthNav();
+    if (vazio) h += '<div class="note okrow hint"><span class="qi">' + ic('plus') + '</span><span>Comece pelo <b>+</b>: importe o backup do Fintrack, informe o saldo da conta, lance um gasto ou envie um extrato.</span></div>';
 
     /* indicadores do mês */
     h += '<p class="lbl">este mês</p><div class="grid g-auto g-kpi">' +
@@ -256,7 +259,7 @@
       kpi('Cartão até agora', brl(ca ? ca.valor : somaConta(true)), ca ? 'fatura aberta · vence ' + esc(ca.venc.slice(0, 5)) : 'compras do mês') +
       kpi('Receitas', brl(v.receita), 'entradas no mês', 'pos') +
       kpi('Gastos na conta', brl(v.gasto), v.plano.plano ? 'plano de ' + brl0(v.plano.plano) : 'conta corrente') +
-      (dia ? kpi('Para gastar hoje', brl0(dia.valor), dia.sub) : kpi('Plano do mês', v.plano.plano ? brl0(v.posso) : 'sem renda', v.plano.plano ? (v.posso < 0 ? 'acima do plano' : 'ainda livres') : 'informe a renda em ajustes', v.posso != null && v.posso < 0 ? 'neg' : '', v.plano.plano ? '' : 'rendaEdit')) +
+      (dia ? kpi('Para gastar hoje', brl0(dia.valor), dia.sub) : kpi('Plano do mês', v.plano.plano ? brl0(v.posso) : 'sem renda', v.plano.plano ? (v.posso < 0 ? 'acima do plano' : 'ainda livres') : 'toque para informar a renda', v.posso != null && v.posso < 0 ? 'neg' : '', v.plano.plano ? '' : 'rendaEdit')) +
       '</div>';
 
     /* atenção */
@@ -264,22 +267,35 @@
     const att = [];
     if (f) att.push('<div class="card">' + cHead('credit-card', 'fatura do cartão') + '<div class="row between"><div class="num orange">' + brl(f.total) + '</div><div class="s">vence ' + esc(f.vencimento.slice(0, 5)) + '</div></div><button class="btn small ghost" style="margin-top:10px" data-act="fatPaga" data-v="' + esc(f.vencimento) + '">Já paguei</button></div>');
     al.atencao.forEach((a) => att.push(a.tipo === 'estouro' || a.tipo === 'perto' ? estouroCard(a, v) : alertItem(a)));
-    if (al.bem.length) att.push('<div class="note ok okrow"><span class="qi" style="color:var(--ok)">' + ic('check') + '</span>' + al.bem.map((b) => esc(b.texto)).join(' · ') + '</div>');
-    if (att.length) h += '<p class="lbl">' + (al.atencao.length || f ? 'precisa da sua atenção' : 'como estou indo') + '</p><div class="grid g-2 g-att">' + att.join('') + '</div>';
+    if (att.length) h += '<p class="lbl">precisa da sua atenção</p><div class="grid g-2 g-att">' + att.join('') + '</div>';
+    if (al.bem.length) h += '<div class="note ok okrow okline"><span class="qi" style="color:var(--ok)">' + ic('check') + '</span>' + al.bem.map((b) => esc(b.texto)).join(' · ') + '</div>';
 
-    /* cards de cada área */
+    /* despesas (como o "hoje" do painel) e parcelas (como a grade de hábitos) */
+    const cm = E.contasDoMes(S, m), nomeMes = E.monthLabel(m).split(' de ')[0];
+    const rowsD = cm.rows.slice().sort((x, y) => (x.dia || 99) - (y.dia || 99) || y.valor - x.valor), nPag = rowsD.filter((r) => r.pago).length;
+    const despCard = '<div class="card">' + cHead('receipt', 'despesas de ' + esc(nomeMes.toLowerCase()) + (rowsD.length ? ' · ' + nPag + ' de ' + rowsD.length : ''), 'despesas') +
+      (rowsD.length ? rowsD.slice(0, 8).map((r) => '<div class="mini-h' + (r.pago ? ' done' : '') + '"><button class="chk' + (r.pago ? ' on' : '') + '" data-act="ctPago" data-id="' + r.id + '" aria-label="Marcar como pago">' + (r.pago ? ic('check') : '') + '</button><span class="mt" data-act="ctEdit" data-id="' + r.id + '"><span class="nm">' + esc(r.nome) + '</span><small>' + (r.dia ? 'dia ' + r.dia : 'sem dia') + '</small></span><b>' + brl(r.valor) + '</b></div>').join('') + (rowsD.length > 8 ? '<p class="s" style="margin-top:6px">+ ' + (rowsD.length - 8) + ' despesas</p>' : '') + '<div class="mfoot"><span>pago ' + brl0(cm.pago) + ' de ' + brl0(cm.total) + '</span><b>falta ' + brl0(cm.falta) + '</b></div>' : '<p class="empty">cadastre aluguel, luz, internet e mensalidades para marcar o que já pagou.</p><button class="btn small ghost" data-act="ctNew">+ nova despesa</button>') + '</div>';
+    const Pp = E.parcelamentos(S, today()), pTot = Pp.reduce((a, p) => a + p.restanteTotal, 0), meses6 = [...Array(6)].map((_, i) => E.addMonths(E.ym(today()), i));
+    const mAbr = (mo) => new Date(+mo.slice(0, 4), +mo.slice(5) - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+    const parcCard = '<div class="card">' + cHead('calendar-blank', 'parcelas · próximos meses', 'parcelas') + (Pp.length ? '<p class="s" style="margin:-2px 0 10px">ainda a pagar ' + brl0(pTot) + ' em ' + Pp.length + ' parcelamento' + (Pp.length > 1 ? 's' : '') + '</p><div class="pgrid"><span></span>' + meses6.map((mo, i) => '<span class="dh' + (i === 0 ? ' t' : '') + '">' + esc(mAbr(mo)) + '</span>').join('') + Pp.slice(0, 7).map((p) => '<span class="hn" data-act="parcEdit" data-k="' + esc(p.key) + '">' + esc(p.nome) + '</span>' + meses6.map((mo) => '<i class="' + (p.meses.includes(mo) ? 'on' : '') + '"></i>').join('')).join('') + '<span class="tl">total</span>' + meses6.map((mo) => { const t = Pp.reduce((a, p) => a + (p.meses.includes(mo) ? p.valor : 0), 0); return '<span class="tv">' + (t ? kshort(t) : '–') + '</span>'; }).join('') + '</div>' + (Pp.length > 7 ? '<p class="s" style="margin-top:8px">+ ' + (Pp.length - 7) + ' parcelamentos</p>' : '') : '<p class="empty">nenhum parcelamento em andamento. adicione na mão ou envie a fatura do cartão.</p><button class="btn small ghost" data-act="parcNew">+ nova parcela</button>') + '</div>';
+    h += '<p class="lbl">contas e parcelas</p><div class="grid g-2 g-dp">' + despCard + parcCard + '</div>';
+
+    /* para onde foi o dinheiro: cards por categoria (como "como estou indo" das áreas) */
+    const porCat2 = { ...v.porCat }; const pagCartao = S.tx.filter((t) => E.ym(t.data) === m && t.transfer && t.cat === 'Cartão de Crédito' && t.conta === 'cc' && t.valor < 0).reduce((s, t) => s - t.valor, 0);
+    if (pagCartao > 0) porCat2['Cartão de Crédito'] = Math.round(pagCartao * 100) / 100;
+    const cats = Object.entries(porCat2).sort((a, b) => b[1] - a[1]);
+    if (cats.length) {
+      const maxC = cats[0][1], totC = cats.reduce((a, [, x]) => a + x, 0);
+      h += '<p class="lbl">como estou indo · para onde foi o dinheiro</p><div class="grid g-auto g-cat">' + cats.slice(0, 8).map(([c, val]) => { const co = catObj(c), lim = +S.budget[c] || 0, pct = lim ? Math.min(100, val / lim * 100) : val / maxC * 100; return '<div class="card tap" data-act="goCat" data-c="' + esc(c) + '"><h4>' + dotC(co.color) + ' ' + esc(c) + '</h4><div class="num">' + brl0(val) + '</div><div class="bar"><i style="width:' + pct + '%;background:' + (lim && val > lim ? 'var(--bad)' : co.color) + '"></i></div><p class="s">' + (lim ? Math.round(val / lim * 100) + '% do limite de ' + brl0(lim) : Math.round(val / totC * 100) + '% dos gastos') + '</p></div>'; }).join('') + '</div>';
+    }
+
+    /* demais blocos */
     const cards = [];
     const ult = (S.imports || []).slice(-1)[0];
     cards.push('<div class="card">' + cHead('file-arrow-up', 'enviar informações', null) + '<div class="quick">' + quickBtn('pickExtrato', 'wallet', 'extrato da conta', 'excel, csv ou ofx') + quickBtn('pickFile', 'credit-card', 'fatura do cartão', 'excel, csv, ofx ou pdf') + quickBtn('pickPrint', 'image', 'print do celular', 'eu leio os lançamentos') + '<div class="two">' + quickBtn('newExpense', 'receipt', 'lançar gasto') + quickBtn('newIncome', 'coins', 'lançar receita') + '</div></div><p class="s" style="margin-top:10px">' + (ult ? 'último envio: ' + esc(ult.nome) + ' · ' + new Date(ult.em).toLocaleDateString('pt-BR').slice(0, 5) + ' · ' : '') + '<button class="lk" data-act="importsMgr">arquivos enviados</button></p></div>');
 
     const rec = S.tx.filter((t) => E.ym(t.data) === m && !t.transfer).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)).slice(0, 6);
     cards.push('<div class="card">' + cHead('list-bullets', 'transações recentes', 'transacoes') + (rec.length ? rec.map(miniTx).join('') : '<p class="empty">nenhum lançamento neste mês.</p>') + '</div>');
-
-    const cm = E.contasDoMes(S, m), nomeMes = E.monthLabel(m).split(' de ')[0];
-    if (cm.rows.length) {
-      const pct = cm.total ? cm.pago / cm.total * 100 : 0, falta = cm.rows.filter((r) => !r.pago).sort((x, y) => (x.dia || 99) - (y.dia || 99)).slice(0, 3);
-      cards.push('<div class="card">' + cHead('receipt', 'despesas de ' + esc(nomeMes.toLowerCase()), 'despesas') + '<div class="num">' + brl0(cm.total) + '</div><div class="bar"><i style="width:' + Math.min(100, pct) + '%;background:var(--ok)"></i></div><p class="s">' + Math.round(pct) + '% pago · falta ' + brl0(cm.falta) + '</p>' + (falta.length ? '<div class="mlist">' + falta.map((r) => '<div class="mrow"><button class="chk" data-act="ctPago" data-id="' + r.id + '" aria-label="Marcar como pago"></button><span class="mt"><b>' + esc(r.nome) + '</b><small>' + (r.dia ? 'dia ' + r.dia : 'sem dia') + '</small></span><span class="amt">' + brl(r.valor) + '</span></div>').join('') + '</div>' : '<p class="s" style="margin-top:8px">tudo pago por aqui.</p>') + '</div>');
-    } else cards.push('<div class="card">' + cHead('receipt', 'despesas', 'despesas') + '<p class="empty">cadastre aluguel, luz, internet e mensalidades para acompanhar o que já pagou.</p><button class="btn small ghost" data-act="ctNew">+ nova despesa</button></div>');
 
     const L = (S.assinaturas || []).slice().sort((x, y) => (+y.valor || 0) - (+x.valor || 0)), tot = L.reduce((a, i) => a + (+i.valor || 0), 0);
     cards.push('<div class="card">' + cHead('repeat', 'assinaturas', 'recorrentes') + (L.length ? '<div class="num">' + brl(tot) + ' <small>/ mês</small></div><p class="s">' + L.length + ' assinatura' + (L.length > 1 ? 's' : '') + ' · ' + brl0(tot * 12) + ' por ano</p><div class="mlist">' + L.slice(0, 4).map((i) => '<div class="mrow" data-act="subEdit" data-id="' + i.id + '"><span class="mt"><b>' + esc(i.nome) + '</b><small>todo dia ' + i.dia + '</small></span><span class="amt">' + brl(i.valor) + '</span></div>').join('') + '</div>' : '<p class="empty">adicione streaming, apps e planos para ver quanto custam por ano.</p><button class="btn small ghost" data-act="subNew">+ nova assinatura</button>') + '</div>');
@@ -290,19 +306,7 @@
     const M = S.metas || [];
     cards.push('<div class="card">' + cHead('target', 'metas', 'metas') + (M.length ? M.slice(0, 3).map((x) => { const p = Math.min(100, (x.atual || 0) / x.alvo * 100); return '<div class="mgoal" data-act="metaEdit" data-id="' + x.id + '"><div class="row between"><b>' + esc(x.nome) + '</b><span class="s">' + Math.round(p) + '%</span></div><div class="bar"><i style="width:' + p + '%"></i></div><p class="s">' + brl0(x.atual || 0) + ' de ' + brl0(x.alvo) + '</p></div>'; }).join('') : '<p class="empty">crie uma meta com valor, prazo e uma foto.</p><button class="btn small ghost" data-act="metaNew">+ nova meta</button>') + '</div>');
 
-    const Pp = E.parcelamentos(S, today()), pTot = Pp.reduce((a, p) => a + p.restanteTotal, 0);
-    cards.push('<div class="card">' + cHead('calendar-blank', 'parcelas', 'parcelas') + (Pp.length ? '<div class="num">' + brl0(pTot) + '</div><p class="s">ainda a pagar em ' + Pp.length + ' parcelamento' + (Pp.length > 1 ? 's' : '') + '</p><div class="mlist">' + Pp.slice(0, 3).map((p) => '<div class="mrow" data-act="parcEdit" data-k="' + esc(p.key) + '"><span class="mt"><b>' + esc(p.nome) + '</b><small>parcela ' + p.n + ' de ' + p.de + '</small></span><span class="amt">' + brl(p.valor) + '</span></div>').join('') + '</div>' : '<p class="empty">nenhum parcelamento em andamento. adicione na mão ou envie a fatura.</p><button class="btn small ghost" data-act="parcNew">+ nova parcela</button>') + '</div>');
-
-    const pend = S.decisoes.filter((x) => x.status === 'pendente');
-    cards.push('<div class="card">' + cHead('sparkle', 'decidir', 'decidir', 'abrir') + '<p class="s" style="font-size:13px;color:var(--ink);font-weight:700;margin-bottom:4px">vai comprar algo?</p><p class="s">descubra se cabe no mês e qual a melhor forma de pagar.' + (pend.length ? ' você tem ' + pend.length + ' decisão' + (pend.length > 1 ? 'ões' : '') + ' para rever.' : '') + '</p><button class="btn small" style="margin-top:12px" data-act="go" data-v="decidir">fazer uma conta</button></div>');
-
-    const porCat2 = { ...v.porCat }; const pagCartao = S.tx.filter((t) => E.ym(t.data) === m && t.transfer && t.cat === 'Cartão de Crédito' && t.conta === 'cc' && t.valor < 0).reduce((s, t) => s - t.valor, 0);
-    if (pagCartao > 0) porCat2['Cartão de Crédito'] = Math.round(pagCartao * 100) / 100;
-    const cats = Object.entries(porCat2).sort((a, b) => b[1] - a[1]);
-    if (cats.length) {
-      const max = cats[0][1];
-      cards.push('<div class="card">' + cHead('chart-pie-slice', 'para onde foi o dinheiro', 'transacoes') + cats.slice(0, 6).map(([c, val]) => { const co = catObj(c); return '<div class="cat-row" data-act="goCat" data-c="' + esc(c) + '"><div class="row between"><span class="badge" style="background:' + co.color + '22;color:' + co.color + '">' + esc(c) + '</span><span class="money">' + brl(val) + '</span></div><div class="bar"><i style="width:' + (val / max * 100) + '%;background:' + co.color + '"></i></div></div>'; }).join('') + '</div>');
-    }
+    cards.push('<div class="dec-cell">' + vDecidir() + '</div>');
     h += '<p class="lbl">acompanhar</p><div class="grid g-2 g-cards">' + cards.join('') + '</div>';
     return h;
   }
@@ -391,9 +395,11 @@
   }
   function vTransacoes() {
     const usedCats = [...new Set(S.tx.map((t) => t.cat || 'Sem categoria'))].sort();
-    let h = '<input class="input" id="qIn" placeholder="Buscar lançamento" value="' + esc(view.q) + '" style="margin-bottom:10px">';
+    if (!S.tx.length) return '<div class="card">' + cHead('list-bullets', 'transações') + '<p class="empty">nenhum lançamento ainda. envie um extrato, uma fatura ou um print, ou lance um gasto na mão.</p><div class="quick qgrid">' + quickBtn('pickExtrato', 'wallet', 'extrato da conta', 'excel, csv ou ofx') + quickBtn('pickFile', 'credit-card', 'fatura do cartão', 'excel, csv, ofx ou pdf') + quickBtn('pickPrint', 'image', 'print do celular', 'eu leio os lançamentos') + quickBtn('newExpense', 'receipt', 'lançar gasto') + '</div></div>';
+    let h = '<div class="tbar"><input class="input" id="qIn" placeholder="Buscar lançamento" value="' + esc(view.q) + '">';
     h += '<div class="seg"><button class="' + (view.periodo === 'mes' ? 'on' : '') + '" data-act="periodo" data-v="mes">Mês</button><button class="' + (view.periodo === 'tudo' ? 'on' : '') + '" data-act="periodo" data-v="tudo">Tudo</button></div>';
     if (view.periodo === 'mes') h += monthNav();
+    h += '</div>';
     h += '<div class="split sp-r"><div class="aside">' + catChart() + '</div><div class="mainc">';
     h += '<div class="chips">' + [['todas', 'Todas'], ['despesas', 'Despesas'], ['receitas', 'Receitas']].map(([k, l]) => '<button class="chip' + (view.tipo === k ? ' on' : '') + '" data-act="tipo" data-v="' + k + '">' + l + '</button>').join('') + '<button class="chip' + (view.conta === 'cc' ? ' on' : '') + '" data-act="conta" data-v="cc">Conta corrente</button><button class="chip' + (view.conta === 'cartao' ? ' on' : '') + '" data-act="conta" data-v="cartao">Cartão</button></div>';
     h += '<div class="chips"><button class="chip' + (!view.cat ? ' on' : '') + '" data-act="catf" data-c="">Todas as categorias</button>' + usedCats.map((c) => '<button class="chip' + (view.cat === c ? ' on' : '') + '" data-act="catf" data-c="' + esc(c) + '"><span class="dot" style="background:' + catObj(c).color + '"></span>' + esc(c) + '</button>').join('') + '</div>';
@@ -415,7 +421,7 @@
           '<div class="row between small muted" style="margin:4px 2px 10px"><span>' + (due.length > 1 ? 'Depois: ' + due.slice(1, 3).map((y) => esc(y.item)).join(' e ') : '') + '</span>' + (due.length > 1 ? '<button class="ul-l small" data-act="decSkip" data-id="' + x.id + '">Pular este</button>' : '') + '</div>';
       }
       if (later.length) h += '<p class="small muted" style="margin:0 2px 18px">Mais ' + later.length + ' pode esperar: <b style="color:var(--ink)">' + later.map((y) => esc(y.item) + ' (' + dm(y.seguir) + ')').join(', ') + '</b></p>';
-      h += '<div class="card">' + illo('bag', 'small') + '<h2>Antes de comprar</h2><p class="muted small" style="margin-bottom:12px">Vou olhar seu mês, as parcelas que já estão por vir e dizer se cabe.</p><label class="f" style="margin-top:0">O que você quer comprar?</label><input class="input" id="dItem" placeholder="Ex.: tênis, fone, jaqueta" value="' + esc(d.item) + '"><div style="height:14px"></div><button class="btn" data-act="dNext">Continuar</button></div>';
+      h += '<div class="card">' + cHead('sparkle', 'decidir · antes de comprar') + '<p class="muted small" style="margin-bottom:12px">Vou olhar seu mês, as parcelas que já estão por vir e dizer se cabe.</p><label class="f" style="margin-top:0">O que você quer comprar?</label><input class="input" id="dItem" placeholder="Ex.: tênis, fone, jaqueta" value="' + esc(d.item) + '"><div style="height:14px"></div><button class="btn" data-act="dNext">Continuar</button></div>';
     } else if (d.step === 1) {
       h += '<div class="card"><h2>' + esc(d.item) + '</h2><p class="mid" style="margin-bottom:12px">Quanto você precisa disso?</p>' +
         [['preciso', 'Preciso muito', 'Melhora meu dia a dia'], ['quero', 'Quero muito', 'Mas não é necessário nem urgente'], ['impulso', 'Compra impulsiva', 'Deu vontade agora']].map(([k, a, b]) => '<button class="opt' + (d.nec === k ? ' on' : '') + '" data-act="dNec" data-v="' + k + '"><b>' + a + '</b><span>' + b + '</span></button>').join('') + '</div>';
@@ -514,7 +520,7 @@
   /* ---------- bottom sheet ---------- */
   function openSheet(html) { const sh = $('sheet'); if (!sh) return; sh.innerHTML = html; $('sheetWrap').hidden = false; sh.scrollTop = 0; }
   function closeSheet() { const w = $('sheetWrap'); if (!w) return; w.hidden = true; $('sheet').innerHTML = ''; editingId = null; }
-  function goto(name) { view.name = name; view.selMode = false; view.sel.clear(); const h = '#fin' + (name === 'resumo' ? '' : '/' + name); if (location.hash === h) { render(); window.scrollTo(0, 0); } else location.hash = h; }
+  function goto(name) { if (CTX && CTX.embed) { view.name = 'ajustes'; render(); return; } if (name === 'decidir' || name === 'ajustes') name = 'resumo'; view.name = name; view.selMode = false; view.sel.clear(); const h = '#fin' + (name === 'resumo' ? '' : '/' + name); if (location.hash === h) { render(); window.scrollTo(0, 0); } else location.hash = h; }
   function toastMsg(m) { const t = $('toast'); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(toastMsg.t); toastMsg.t = setTimeout(() => { t.hidden = true; }, 3200); }
   const NEWCOLORS = ['#e0925a', '#6f9fd1', '#9c85d6', '#d97a8e', '#5fb3a3', '#c9a24a', '#7f8fe0', '#c27aa8'];
   function catList() {
@@ -529,7 +535,7 @@
 
   function sheetPlus() {
     const o = (act, icn, t, d) => '<button class="opt row-opt" data-act="' + act + '"><span class="ti">' + ic(icn) + '</span><span><b>' + t + '</b><span class="sub">' + d + '</span></span></button>';
-    openSheet(sheetHead('Adicionar', null) + o('newExpense', 'receipt', 'Lançar gasto', 'Registre um gasto da conta ou do cartão em segundos') + o('newIncome', 'coins', 'Lançar receita', 'Salário, Pix recebido, entradas na conta corrente') + o('saldoEdit', 'wallet', 'O que tenho na conta', 'Informe o saldo atual da conta corrente') + o('pickPrint', 'image', 'Print do celular', 'Tire um print do app do banco (cartão ou conta) e eu leio os lançamentos') + o('pickExtrato', 'wallet', 'Extrato da conta corrente', 'Excel, CSV ou OFX do extrato do banco') + o('pickFile', 'file-arrow-up', 'Fatura do cartão', 'Excel, CSV, OFX ou PDF da fatura') + o('importsMgr', 'list', 'Arquivos enviados', 'Ver e desfazer envios anteriores'));
+    openSheet(sheetHead('Adicionar', null) + o('newExpense', 'receipt', 'Lançar gasto', 'Registre um gasto da conta ou do cartão em segundos') + o('newIncome', 'coins', 'Lançar receita', 'Salário, Pix recebido, entradas na conta corrente') + o('saldoEdit', 'wallet', 'O que tenho na conta', 'Informe o saldo atual da conta corrente') + o('pickPrint', 'image', 'Print do celular', 'Tire um print do app do banco (cartão ou conta) e eu leio os lançamentos') + o('pickExtrato', 'wallet', 'Extrato da conta corrente', 'Excel, CSV ou OFX do extrato do banco') + o('pickFile', 'file-arrow-up', 'Fatura do cartão', 'Excel, CSV, OFX ou PDF da fatura') + o('importsMgr', 'list', 'Arquivos enviados', 'Ver e desfazer envios anteriores') + o('rendaEdit', 'coins', 'Renda mensal', 'Para eu calcular quanto você ainda pode gastar no mês') + o('importBk', 'file-arrow-up', 'Importar backup do Fintrack', 'Traga seus dados do Fintrack antigo (arquivo de backup)'));
   }
   function sheetIncome() {
     openSheet(sheetHead('Nova receita', 'plus') + '<div class="item-card"><span class="il">Quanto entrou?</span><input class="bare big-in" id="iVal" inputmode="numeric" data-mask="money" placeholder="R$ 0,00"><input class="bare nm-in" id="iNome" placeholder="Descrição, ex.: salário, Pix da Bia"><div class="pills"><span class="pill on" style="pointer-events:none">Conta corrente</span><input class="pill dt" id="iData" type="date" value="' + today() + '"></div></div><div style="height:16px"></div><button class="btn" data-act="saveIncome">Lançar receita</button>');
@@ -850,7 +856,7 @@
     },
     decBought: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { d.status = 'comprei'; save(); render(); toastMsg('Anotado'); } },
     decSkip: (el) => { decSkip = decSkip.filter((i) => i !== el.dataset.id); decSkip.push(el.dataset.id); render(); },
-    decStill: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { dec = { step: 3, item: d.item, nec: d.nec || '', preco: String(d.preco), forma: '', parcelas: '6', juros: '', res: null }; d.status = 'ainda'; save(); goto('decidir'); } },
+    decStill: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { dec = { step: 3, item: d.item, nec: d.nec || '', preco: String(d.preco), forma: '', parcelas: '6', juros: '', res: null }; d.status = 'ainda'; save(); goto('resumo'); } },
     decDrop: (el) => { const d = S.decisoes.find((x) => x.id === el.dataset.id); if (d) { d.status = 'desisti'; save(); render(); toastMsg('Boa decisão'); } },
     /* ajustes */
     catsMgr: () => {
@@ -928,7 +934,7 @@
       CTX = ctx; if (nick !== ctx.user.id) { nick = ctx.user.id; loaded = false; Store.ready = false; }
       if (document.documentElement.dataset.theme === 'dark') host.setAttribute('data-theme', 'dark');
       ROOT = host.attachShadow({ mode: 'open' }); ROOT.innerHTML = '<style>' + ctx.css + '</style>' + SKELETON;
-      bindEvents(); view.name = ctx.page; view.selMode = false; view.sel.clear();
+      bindEvents(); view.name = ctx.embed ? 'ajustes' : (['decidir', 'ajustes'].includes(ctx.page) ? 'resumo' : ctx.page); view.selMode = false; view.sel.clear();
       if (!loaded) firstLoad(); else { render(); refreshIfStale(); }
     }
   };
