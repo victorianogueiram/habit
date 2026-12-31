@@ -1,4 +1,5 @@
-/* Finanças (do Fintrack v2) — roda dentro do painel da vida. Tudo declarado no topo (evita erros de inicialização). */
+window.FIN_APP_V = '8';
+/* Finanças (do Fintrack v2) — roda dentro do vidavic. Tudo declarado no topo (evita erros de inicialização). */
 (function () {
   'use strict';
   const E = window.FTEngine, P = window.FTParsers;
@@ -123,7 +124,7 @@
   /* ---------- novidades (aparece 1x por atualização) ---------- */
   const VERSAO = '2026-12-31a';
   const NOVIDADES = [
-    ['Finanças', 'O Fintrack agora vive dentro do painel da vida: mesmo login, mesma identidade visual e carregamento só quando você abre a seção. Para trazer seus dados antigos, exporte o backup no Fintrack antigo e importe em Ajustes.', '2026-12-31a'],
+    ['Finanças', 'O Fintrack agora vive dentro do vidavic: mesmo login, mesma identidade visual e carregamento só quando você abre a seção. Para trazer seus dados antigos, exporte o backup no Fintrack antigo e importe em Ajustes.', '2026-12-31a'],
     ['Início', 'Resumo virou Início, com atalhos coloridos para as outras telas. O card Gastos deu lugar ao Saldo da conta corrente. O aviso de plano estourado agora mostra onde o dinheiro foi e opções. Categorias têm limite editável. "Para onde foi o dinheiro" mostra o pagamento da fatura do cartão.', '2026-12-04g'],
     ['Resumo', '"Cartão até agora" agora mostra o valor da fatura em aberto do banco (a do último arquivo enviado) somado às compras que você lançou depois.', '2026-12-04f'],
     ['Parcelas', 'Parcelas da mesma compra que vinham de faturas diferentes com nomes levemente diferentes não aparecem mais duplicadas.', '2026-12-04e'],
@@ -187,14 +188,14 @@
   }
 
   /* ---------- renderização ---------- */
-  const TABS = [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['parcelas', 'Parcelas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas'], ['reserva', 'Reserva']];
-  const TITLES = { resumo: 'Visão geral', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', parcelas: 'Parcelamentos', recorrentes: 'Assinaturas', metas: 'Metas', reserva: 'Reserva de emergência', ajustes: 'Ajustes' };
+  const TABS = [['resumo', 'Visão geral'], ['transacoes', 'Transações'], ['despesas', 'Despesas'], ['recorrentes', 'Assinaturas'], ['metas', 'Metas']];
+  const TITLES = { resumo: 'Visão geral', orcamento: 'Orçamento', transacoes: 'Transações', despesas: 'Despesas', decidir: 'Decidir', recorrentes: 'Assinaturas', metas: 'Metas', ajustes: 'Ajustes' };
   const selbarHtml = () => (view.selMode && view.name === 'transacoes') ? '<div class="selbar" id="selbar"><button class="btn small" data-act="bulkCat">Categoria (' + view.sel.size + ')</button><button class="btn small danger" data-act="bulkDel">Excluir</button><button class="btn small ghost" data-act="selAll">Todos</button></div>' : '';
   function render() {
     const w = $('wrap'); if (!w) return;
     if (CTX && CTX.embed) { w.classList.add('embed'); w.innerHTML = '<main id="view" class="v-ajustes">' + vAjustes() + '</main>'; return; }
     if (view.name === 'decidir' || view.name === 'ajustes' || !TITLES[view.name]) view.name = 'resumo';
-    const fn = { resumo: vResumo, orcamento: vOrcamento, transacoes: vTransacoes, despesas: vDespesas, decidir: vDecidir, parcelas: vParcelas, recorrentes: vRecorrentes, metas: vMetas, reserva: vReserva, ajustes: vAjustes }[view.name];
+    const fn = { resumo: vResumo, orcamento: vOrcamento, transacoes: vTransacoes, despesas: vDespesas, decidir: vDecidir, recorrentes: vRecorrentes, metas: vMetas, ajustes: vAjustes }[view.name];
     const fab = ['resumo', 'transacoes'].includes(view.name) && !view.selMode ? '<button id="fab" class="fab" data-act="plus" aria-label="Adicionar">+</button>' : '';
     const y = window.scrollY;
     const mesTxt = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -213,31 +214,15 @@
   };
 
   /* ----- Resumo ----- */
-  function diaCard(v) {
-    if (v.posso == null || v.month !== E.ym(today())) return '';
-    const now = new Date(), fim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), dias = Math.max(1, fim - now.getDate() + 1);
-    const hoje = today(), gHoje = S.tx.filter((t) => t.data === hoje && E.isExpense(t)).reduce((s, t) => s - t.valor, 0);
-    const porDia = Math.max(0, (v.posso + gHoje) / dias), resta = Math.max(0, porDia - gHoje);
-    const dow = now.getDay(), dDom = Math.min(dias, dow === 0 ? 1 : 8 - dow), semana = Math.max(0, porDia * dDom - gHoje);
-    const sub = v.posso <= 0 ? 'Você já usou o plano do mês' : dDom > 1 ? 'Até domingo restam ' + brl0(semana) + ' · média de ' + brl0(porDia) + ' por dia' : 'Hoje é o último dia da semana · média de ' + brl0(porDia) + ' por dia';
-    return '<div class="card day-c"><div><b>Para gastar hoje</b><p class="muted small">' + esc(sub) + '</p></div><div class="day-v">' + brl0(v.posso <= 0 ? 0 : resta) + '</div></div>';
-  }
   /* ----- Visão geral (dashboard) ----- */
-  const cHead = (icn, title, to, link) => '<div class="chead"><span class="ci">' + ic(icn) + '</span><b>' + title + '</b>' + (to ? '<button class="lk" data-act="go" data-v="' + to + '">' + (link || 'ver tudo') + '</button>' : '') + '</div>';
+  const cHead = (icn, title, to, link) => '<div class="chead"><span class="ci">' + ic(icn) + '</span><b>' + title + '</b>' + (to ? '<button class="lk" data-act="' + ({ parcelas: 'parcMgr', reserva: 'resEdit' }[to] || 'go') + '" data-v="' + to + '">' + (link || 'ver tudo') + '</button>' : '') + '</div>';
   const kpi = (label, val, sub, cls, act) => '<div class="card kpi' + (act ? ' tap' : '') + '"' + (act ? ' data-act="' + act + '"' : '') + '><h4>' + label + '</h4><div class="num ' + (cls || '') + '">' + val + '</div>' + (sub ? '<p class="s">' + sub + '</p>' : '') + '</div>';
   const quickBtn = (act, icn, t, d) => '<button data-act="' + act + '"><span class="qi">' + ic(icn) + '</span><span class="qt"><b>' + t + '</b>' + (d ? '<small>' + d + '</small>' : '') + '</span></button>';
   const miniTx = (t) => { const co = catObj(t.cat); return '<div class="mrow" data-act="txTap" data-id="' + t.id + '"><span class="mi" style="background:' + co.color + '22;color:' + co.color + '">' + catIc(t.cat) + '</span><span class="mt"><b>' + esc(t.nome) + '</b><small>' + dm(t.data) + ' · ' + esc(t.cat || 'sem categoria') + '</small></span><span class="amt ' + (t.valor > 0 && !t.transfer ? 'pos' : '') + '">' + brl(t.valor) + '</span></div>'; };
   const dotC = (c) => '<span class="dot" style="background:' + c + '"></span>';
   const kshort = (n) => n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',').replace(',0', '') + 'k' : String(Math.round(n));
-  function diaData(v) {
-    if (v.posso == null || v.month !== E.ym(today())) return null;
-    const now = new Date(), fim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), dias = Math.max(1, fim - now.getDate() + 1);
-    const hoje = today(), gHoje = S.tx.filter((t) => t.data === hoje && E.isExpense(t)).reduce((s, t) => s - t.valor, 0);
-    const porDia = Math.max(0, (v.posso + gHoje) / dias), resta = Math.max(0, porDia - gHoje);
-    return { valor: v.posso <= 0 ? 0 : resta, sub: v.posso <= 0 ? 'você já usou o plano do mês' : 'média de ' + brl0(porDia) + ' por dia' };
-  }
   function vResumo() {
-    const m = currentMonth(), ref = refDate(); const v = E.visaoMes(S, ref); const al = E.alertas(S, today());
+    const m = currentMonth(), ref = refDate(); const v = E.visaoMes(S, ref);
     const iso = (f) => f.vencimentoISO || (f.vencimento ? f.vencimento.slice(6) + '-' + f.vencimento.slice(3, 5) + '-' + f.vencimento.slice(0, 2) : '');
     const cartaoAberto = () => {
       if (m !== E.ym(today())) return null;
@@ -249,7 +234,7 @@
     };
     const ca = cartaoAberto(), st = S.settings;
     const somaConta = (cc) => S.tx.filter((t) => E.ym(t.data) === m && E.isExpense(t) && (t.conta === 'cartao') === cc).reduce((s, t) => s - t.valor, 0);
-    const dia = diaData(v), vazio = !S.tx.length && !S.contas.length && !S.assinaturas.length && !st.renda;
+    const vazio = !S.tx.length && !S.contas.length && !S.assinaturas.length && !st.renda;
     let h = monthNav();
     if (vazio) h += '<div class="note okrow hint"><span class="qi">' + ic('plus') + '</span><span>Comece pelo <b>+</b>: importe o backup do Fintrack, informe o saldo da conta, lance um gasto ou envie um extrato.</span></div>';
 
@@ -259,16 +244,7 @@
       kpi('Cartão até agora', brl(ca ? ca.valor : somaConta(true)), ca ? 'fatura aberta · vence ' + esc(ca.venc.slice(0, 5)) : 'compras do mês') +
       kpi('Receitas', brl(v.receita), 'entradas no mês', 'pos') +
       kpi('Gastos na conta', brl(v.gasto), v.plano.plano ? 'plano de ' + brl0(v.plano.plano) : 'conta corrente') +
-      (dia ? kpi('Para gastar hoje', brl0(dia.valor), dia.sub) : kpi('Plano do mês', v.plano.plano ? brl0(v.posso) : 'sem renda', v.plano.plano ? (v.posso < 0 ? 'acima do plano' : 'ainda livres') : 'toque para informar a renda', v.posso != null && v.posso < 0 ? 'neg' : '', v.plano.plano ? '' : 'rendaEdit')) +
       '</div>';
-
-    /* atenção */
-    const f = S.faturas.filter((x) => !x.paga && iso(x).slice(0, 7) === m).sort((x, y) => (x.vencimentoISO < y.vencimentoISO ? 1 : -1))[0];
-    const att = [];
-    if (f) att.push('<div class="card">' + cHead('credit-card', 'fatura do cartão') + '<div class="row between"><div class="num orange">' + brl(f.total) + '</div><div class="s">vence ' + esc(f.vencimento.slice(0, 5)) + '</div></div><button class="btn small ghost" style="margin-top:10px" data-act="fatPaga" data-v="' + esc(f.vencimento) + '">Já paguei</button></div>');
-    al.atencao.forEach((a) => att.push(a.tipo === 'estouro' || a.tipo === 'perto' ? estouroCard(a, v) : alertItem(a)));
-    if (att.length) h += '<p class="lbl">precisa da sua atenção</p><div class="grid g-2 g-att">' + att.join('') + '</div>';
-    if (al.bem.length) h += '<div class="note ok okrow okline"><span class="qi" style="color:var(--ok)">' + ic('check') + '</span>' + al.bem.map((b) => esc(b.texto)).join(' · ') + '</div>';
 
     /* despesas (como o "hoje" do painel) e parcelas (como a grade de hábitos) */
     const cm = E.contasDoMes(S, m), nomeMes = E.monthLabel(m).split(' de ')[0];
@@ -277,7 +253,7 @@
       (rowsD.length ? rowsD.slice(0, 8).map((r) => '<div class="mini-h' + (r.pago ? ' done' : '') + '"><button class="chk' + (r.pago ? ' on' : '') + '" data-act="ctPago" data-id="' + r.id + '" aria-label="Marcar como pago">' + (r.pago ? ic('check') : '') + '</button><span class="mt" data-act="ctEdit" data-id="' + r.id + '"><span class="nm">' + esc(r.nome) + '</span><small>' + (r.dia ? 'dia ' + r.dia : 'sem dia') + '</small></span><b>' + brl(r.valor) + '</b></div>').join('') + (rowsD.length > 8 ? '<p class="s" style="margin-top:6px">+ ' + (rowsD.length - 8) + ' despesas</p>' : '') + '<div class="mfoot"><span>pago ' + brl0(cm.pago) + ' de ' + brl0(cm.total) + '</span><b>falta ' + brl0(cm.falta) + '</b></div>' : '<p class="empty">cadastre aluguel, luz, internet e mensalidades para marcar o que já pagou.</p><button class="btn small ghost" data-act="ctNew">+ nova despesa</button>') + '</div>';
     const Pp = E.parcelamentos(S, today()), pTot = Pp.reduce((a, p) => a + p.restanteTotal, 0), meses6 = [...Array(6)].map((_, i) => E.addMonths(E.ym(today()), i));
     const mAbr = (mo) => new Date(+mo.slice(0, 4), +mo.slice(5) - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
-    const parcCard = '<div class="card">' + cHead('calendar-blank', 'parcelas · próximos meses', 'parcelas') + (Pp.length ? '<p class="s" style="margin:-2px 0 10px">ainda a pagar ' + brl0(pTot) + ' em ' + Pp.length + ' parcelamento' + (Pp.length > 1 ? 's' : '') + '</p><div class="pgrid"><span></span>' + meses6.map((mo, i) => '<span class="dh' + (i === 0 ? ' t' : '') + '">' + esc(mAbr(mo)) + '</span>').join('') + Pp.slice(0, 7).map((p) => '<span class="hn" data-act="parcEdit" data-k="' + esc(p.key) + '">' + esc(p.nome) + '</span>' + meses6.map((mo) => '<i class="' + (p.meses.includes(mo) ? 'on' : '') + '"></i>').join('')).join('') + '<span class="tl">total</span>' + meses6.map((mo) => { const t = Pp.reduce((a, p) => a + (p.meses.includes(mo) ? p.valor : 0), 0); return '<span class="tv">' + (t ? kshort(t) : '–') + '</span>'; }).join('') + '</div>' + (Pp.length > 7 ? '<p class="s" style="margin-top:8px">+ ' + (Pp.length - 7) + ' parcelamentos</p>' : '') : '<p class="empty">nenhum parcelamento em andamento. adicione na mão ou envie a fatura do cartão.</p><button class="btn small ghost" data-act="parcNew">+ nova parcela</button>') + '</div>';
+    const parcCard = '<div class="card">' + cHead('calendar-blank', 'parcelas · próximos meses', 'parcelas', 'editar') + (Pp.length ? '<p class="s" style="margin:-2px 0 10px">ainda a pagar ' + brl0(pTot) + ' em ' + Pp.length + ' parcelamento' + (Pp.length > 1 ? 's' : '') + '</p><div class="ptwrap"><table class="ptb"><thead><tr><th>parcelamento</th>' + meses6.map((mo, i) => '<th class="r' + (i === 0 ? ' t' : '') + '">' + esc(mAbr(mo)) + '</th>').join('') + '</tr></thead><tbody>' + Pp.slice(0, 7).map((p) => '<tr data-act="parcEdit" data-k="' + esc(p.key) + '"><td class="hn">' + esc(p.nome) + '</td>' + meses6.map((mo) => '<td class="r">' + (p.meses.includes(mo) ? kshort(p.valor) : '<span class="z">–</span>') + '</td>').join('') + '</tr>').join('') + '</tbody><tfoot><tr><td>total</td>' + meses6.map((mo) => { const t = Pp.reduce((a, p) => a + (p.meses.includes(mo) ? p.valor : 0), 0); return '<td class="r">' + (t ? kshort(t) : '–') + '</td>'; }).join('') + '</tr></tfoot></table></div>' + (Pp.length > 7 ? '<p class="s" style="margin-top:8px">+ ' + (Pp.length - 7) + ' parcelamentos</p>' : '') : '<p class="empty">nenhum parcelamento em andamento. adicione na mão ou envie a fatura do cartão.</p><button class="btn small ghost" data-act="parcNew">+ nova parcela</button>') + '</div>';
     h += '<p class="lbl">contas e parcelas</p><div class="grid g-2 g-dp">' + despCard + parcCard + '</div>';
 
     /* para onde foi o dinheiro: cards por categoria (como "como estou indo" das áreas) */
@@ -301,7 +277,7 @@
     cards.push('<div class="card">' + cHead('repeat', 'assinaturas', 'recorrentes') + (L.length ? '<div class="num">' + brl(tot) + ' <small>/ mês</small></div><p class="s">' + L.length + ' assinatura' + (L.length > 1 ? 's' : '') + ' · ' + brl0(tot * 12) + ' por ano</p><div class="mlist">' + L.slice(0, 4).map((i) => '<div class="mrow" data-act="subEdit" data-id="' + i.id + '"><span class="mt"><b>' + esc(i.nome) + '</b><small>todo dia ' + i.dia + '</small></span><span class="amt">' + brl(i.valor) + '</span></div>').join('') + '</div>' : '<p class="empty">adicione streaming, apps e planos para ver quanto custam por ano.</p><button class="btn small ghost" data-act="subNew">+ nova assinatura</button>') + '</div>');
 
     const rAlvo = +st.reservaAlvo || 0, rTem = +st.reservaAtual || 0, rPct = rAlvo ? Math.min(100, rTem / rAlvo * 100) : 0;
-    cards.push('<div class="card">' + cHead('piggy-bank', 'reserva de emergência', 'reserva', 'detalhes') + '<div class="num">' + brl0(rTem) + '</div>' + (rAlvo ? '<div class="bar"><i style="width:' + rPct + '%;background:var(--ok)"></i></div><p class="s">' + Math.round(rPct) + '% de ' + brl0(rAlvo) + (rTem >= rAlvo ? ' · meta atingida' : ' · faltam ' + brl0(rAlvo - rTem)) + '</p>' : '<p class="s">defina uma meta para acompanhar o quanto falta.</p><button class="btn small ghost" data-act="go" data-v="reserva">definir meta</button>') + '</div>');
+    cards.push('<div class="card">' + cHead('piggy-bank', 'reserva de emergência', 'reserva', 'editar') + '<div class="num">' + brl0(rTem) + '</div>' + (rAlvo ? '<div class="bar"><i style="width:' + rPct + '%;background:var(--ok)"></i></div><p class="s">' + Math.round(rPct) + '% de ' + brl0(rAlvo) + (rTem >= rAlvo ? ' · meta atingida' : ' · faltam ' + brl0(rAlvo - rTem)) + '</p>' : '<p class="s">defina uma meta para acompanhar o quanto falta.</p><button class="btn small ghost" data-act="resEdit">definir meta</button>') + '</div>');
 
     const M = S.metas || [];
     cards.push('<div class="card">' + cHead('target', 'metas', 'metas') + (M.length ? M.slice(0, 3).map((x) => { const p = Math.min(100, (x.atual || 0) / x.alvo * 100); return '<div class="mgoal" data-act="metaEdit" data-id="' + x.id + '"><div class="row between"><b>' + esc(x.nome) + '</b><span class="s">' + Math.round(p) + '%</span></div><div class="bar"><i style="width:' + p + '%"></i></div><p class="s">' + brl0(x.atual || 0) + ' de ' + brl0(x.alvo) + '</p></div>'; }).join('') : '<p class="empty">crie uma meta com valor, prazo e uma foto.</p><button class="btn small ghost" data-act="metaNew">+ nova meta</button>') + '</div>');
@@ -309,21 +285,6 @@
     cards.push('<div class="dec-cell">' + vDecidir() + '</div>');
     h += '<p class="lbl">acompanhar</p><div class="grid g-2 g-cards">' + cards.join('') + '</div>';
     return h;
-  }
-  function saldoCard() {
-    const st = S.settings, has = st.saldoConta != null;
-    return '<div class="card" data-act="saldoEdit"><div class="row between"><div><h2 style="margin-bottom:4px">O que tenho na conta</h2><div class="mid">' + (has ? brl(st.saldoConta) : 'Informar saldo') + '</div></div><span class="link">' + (has ? 'Atualizar' : 'Adicionar') + '</span></div>' + (has && st.saldoData ? '<p class="muted small" style="margin-top:6px">Atualizado em ' + dm(st.saldoData) + '</p>' : '') + '</div>';
-  }
-  function estouroCard(a, v) {
-    const pl = v.plano, fonte = pl.somaLimites > 0 ? 'soma dos limites das categorias' : 'renda × ' + S.settings.limitePct + '%';
-    const top = Object.entries(v.porCat).sort((x, y) => y[1] - x[1]).slice(0, 3);
-    return '<div class="note warn"><div style="margin-bottom:6px"><b>' + esc(a.texto) + '</b></div><div class="small muted" style="margin-bottom:10px">Plano de ' + brl0(pl.plano) + ' (' + fonte + ') · gasto na conta corrente: ' + brl0(v.gasto) + '</div>' +
-      (top.length ? '<div class="small" style="margin-bottom:4px"><b>Onde foi o dinheiro</b></div>' + top.map(([c, val]) => '<div class="row between small" data-act="goCat" data-c="' + esc(c) + '" style="padding:5px 0;cursor:pointer"><span>' + esc(c) + ' · ' + Math.round(val / (v.gasto || 1) * 100) + '%</span><b>' + brl0(val) + '</b></div>').join('') : '') +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">' + (top[0] ? '<button class="btn small" data-act="goCat" data-c="' + esc(top[0][0]) + '">Ver ' + esc(top[0][0]) + '</button>' : '') + '<button class="btn small ghost" data-act="catsMgr">Definir limites por categoria</button><button class="btn small ghost" data-act="goAjustes">Ajustar renda e plano</button></div></div>';
-  }
-  function alertItem(a) {
-    if (a.tipo === 'decisao') return '<div class="note warn"><div style="margin-bottom:10px">' + esc(a.texto) + '</div><div class="row"><button class="btn small" data-act="decStill" data-id="' + a.id + '">Ainda quero</button><button class="btn small ghost" data-act="decDrop" data-id="' + a.id + '">Desisti</button></div></div>';
-    return '<div class="alert" style="margin:0"><span class="ai">' + ic('alert') + '</span><b>' + esc(a.texto) + '</b>' + (a.tipo === 'sem-cat' ? '<button class="btn small dark" data-act="startAsk">Categorizar</button>' : '') + '</div>';
   }
 
   /* ----- Orçamento ----- */
@@ -453,25 +414,16 @@
 
   /* ----- Seções extras ----- */
   const back = () => '';
-  function vParcelas() {
-    const Pp = E.parcelamentos(S, today()); const nb = '<button class="btn" data-act="parcNew" style="margin-bottom:12px">Nova parcela</button>';
-    if (!Pp.length) return back() + nb + '<div class="empty">' + illo('calendar') + 'Nenhum parcelamento em andamento.<br>Adicione na mão ou envie a fatura do cartão.</div>';
-    const total = Pp.reduce((s, p) => s + p.restanteTotal, 0); const start = E.addMonths(E.ym(today()), 0); const comp = E.compromissosPorMes(Pp, Pp.reduce((m, p) => (p.meses[0] < m ? p.meses[0] : m), Pp[0].meses[0]), 8);
-    let h = back() + nb + '<div class="split sp-l"><div><div class="card hero"><h2>Ainda vai pagar</h2><div class="big">' + brl(total) + '</div><p class="muted small">em ' + Pp.length + ' parcelamentos</p></div>';
-    h += '<div class="card"><h2>Mês a mês</h2>' + Object.entries(comp).filter(([, v]) => v > 0).map(([m, v]) => '<div class="row between" style="padding:6px 0"><span class="cap">' + esc(E.monthLabel(m)) + '</span><b class="money">' + brl(v) + '</b></div>').join('') + '</div>';
-    h += '</div><div>';
-    h += '<div class="card"><h2>Em andamento</h2>' + Pp.map((p) => '<div data-act="parcEdit" data-k="' + esc(p.key) + '" style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer"><div class="row between"><b>' + esc(p.nome) + '</b><span class="money">' + brl(p.valor) + '</span></div><div class="muted small" style="margin:2px 0 6px">Parcela ' + p.n + ' de ' + p.de + ' · faltam ' + p.restantes + ' (' + brl(p.restanteTotal) + ')</div><div class="bar"><i style="width:' + (p.n / p.de * 100) + '%"></i></div><div class="chips" style="margin-top:8px">' + p.meses.map((m) => '<span class="chip" style="padding:4px 10px;font-size:12px">' + m.slice(5) + '/' + m.slice(2, 4) + '</span>').join('') + '</div></div>').join('') + '</div>';
-    return h + '</div></div>';
-  }
   function vRecorrentes() {
     const L = (S.assinaturas || []).slice().sort((x, y) => (y.imp || 2) - (x.imp || 2) || (x.dia || 0) - (y.dia || 0));
     const tot = L.reduce((s, i) => s + (+i.valor || 0), 0);
-    let h = back() + '<button class="btn" data-act="subNew" style="margin-bottom:12px">Nova assinatura</button>';
+    let h = back() + '<div class="row between sub-top"><p class="lbl" style="margin:0">suas assinaturas</p><button class="btn small" data-act="subNew">Nova assinatura</button></div>';
     if (!L.length) return h + '<div class="empty">' + illo('calendar') + 'Adicione suas assinaturas (streaming, apps, planos).<br>Aqui é só para o seu controle: não entra na conta do orçamento.</div>';
-    h += '<div class="split sp-l"><div><div class="card hero"><h2>Assinaturas</h2><div class="big">' + brl(tot) + '</div><p class="muted small">por mês · ' + brl(tot * 12) + ' por ano</p></div>';
-    h += '</div><div>';
-    h += '<div class="card" style="padding:4px 16px">' + L.map((i) => '<div class="tx" data-act="subEdit" data-id="' + i.id + '"><div class="ic" style="background:' + catObj('Assinaturas').color + '22;color:' + catObj('Assinaturas').color + '">' + catIc('Assinaturas') + '</div><div class="mid-col"><div class="nm">' + esc(i.nome) + '</div><div class="muted small">' + (i.forma === 'pix' ? 'PIX' : 'Cartão') + ' · todo dia ' + i.dia + ' · ' + '⭐'.repeat(i.imp || 2) + '</div></div><div class="money">' + brl(i.valor) + '<div class="muted small" style="text-align:right;font-weight:400">por mês</div><div class="muted" style="text-align:right;font-weight:400;font-size:12px;opacity:.85;margin-top:1px">' + brl(i.valor * 12) + ' por ano</div></div></div>').join('') + '</div>';
-    return h + '</div></div>';
+    const por = (f) => L.filter((i) => (i.forma === 'pix' ? 'pix' : 'cartao') === f).reduce((a, i) => a + (+i.valor || 0), 0);
+    h += '<div class="grid g-kpi">' + kpi('por mês', brl(tot), L.length + ' assinatura' + (L.length > 1 ? 's' : '')) + kpi('por ano', brl(tot * 12), 'se nada mudar') + kpi('no cartão', brl(por('cartao')), 'por mês') + kpi('no PIX', brl(por('pix')), 'por mês') + '</div>';
+    const cor = catObj('Assinaturas').color;
+    h += '<div class="card stwrap"><table class="stb"><thead><tr><th>assinatura</th><th class="hm">pagamento</th><th class="hm">dia</th><th class="hm">importância</th><th class="r">por mês</th><th class="r hm">por ano</th></tr></thead><tbody>' + L.map((i) => '<tr data-act="subEdit" data-id="' + i.id + '"><td><div class="sn"><span class="ic" style="background:' + cor + '22;color:' + cor + '">' + catIc('Assinaturas') + '</span><span><b>' + esc(i.nome) + '</b><small class="sm">' + (i.forma === 'pix' ? 'PIX' : 'Cartão') + ' · dia ' + i.dia + '</small></span></div></td><td class="hm">' + (i.forma === 'pix' ? 'PIX' : 'Cartão') + '</td><td class="hm">dia ' + i.dia + '</td><td class="hm">' + '⭐'.repeat(i.imp || 2) + '</td><td class="r"><b>' + brl(i.valor) + '</b></td><td class="r hm">' + brl(i.valor * 12) + '</td></tr>').join('') + '</tbody><tfoot><tr><td>total</td><td class="hm"></td><td class="hm"></td><td class="hm"></td><td class="r">' + brl(tot) + '</td><td class="r hm">' + brl(tot * 12) + '</td></tr></tfoot></table></div>';
+    return h;
   }
   const SAIDAS = { cc: 'Conta corrente', cartao: 'Cartão de crédito', outra: 'Outra fonte' };
   function vDespesas() {
@@ -504,11 +456,6 @@
       return '<div class="mcard"><div class="cover' + (m.img ? '' : ' none') + '"' + imgStyle(m) + ' data-act="metaEdit" data-id="' + m.id + '">' + (m.img ? '' : '<span class="cv-ic">' + ic('target') + '</span>') + '<button class="dots" data-act="metaEdit" data-id="' + m.id + '" aria-label="Editar">' + ic('dots-three') + '</button><div class="cv-b"><b>' + esc(m.nome) + '</b><span class="stt ' + st.key + '"><i></i>' + st.label + '</span></div></div>' +
         '<div class="mb" data-act="metaEdit" data-id="' + m.id + '"><div><div class="mv"><small>R$</small>' + Math.round(m.atual || 0).toLocaleString('pt-BR') + '</div><p class="muted small">guardados de ' + brl0(m.alvo) + '</p><p class="muted small">' + (st.key === 'done' ? 'Meta atingida' : brl0(c.mensal) + ' por mês · até ' + m.data.slice(5) + '/' + m.data.slice(0, 4)) + '</p>' + (st.falta > 0 ? '<p class="small" style="margin-top:4px;color:var(--' + (st.key === 'bad' ? 'bad' : 'warn') + ')">Deveria ter ' + brl0(st.esperado) + ' hoje</p>' : '') + '</div><div class="rg-w sm">' + ring(p, 64, 7) + '<b>' + Math.round(p) + '%</b></div></div></div>'; }).join('') + '</div>';
     return h;
-  }
-  function vReserva() {
-    const alvo = +S.settings.reservaAlvo || 0, tenho = +S.settings.reservaAtual || 0, pct = alvo ? Math.min(100, tenho / alvo * 100) : 0;
-    return back() + '<div class="split"><div class="card hero"><div class="row between small muted"><span>Reserva de emergência</span><span>' + (alvo ? brl0(alvo) : 'sem meta') + '</span></div><div style="margin:8px 0 14px">' + bigMoney(tenho) + ' <span class="muted">guardados</span></div><div class="bar"><i style="width:' + pct + '%"></i></div><div class="row between small muted" style="margin-top:10px"><span>' + (alvo ? (tenho >= alvo ? 'Meta atingida' : 'Faltam ' + brl0(alvo - tenho)) : 'Defina uma meta abaixo') + '</span><span>' + Math.round(pct) + '%</span></div></div>' +
-      '<div class="card"><h2>Meus valores</h2><label class="f" style="margin-top:0">Meta da reserva</label><input class="input" id="resAlvo" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + fmtIn(alvo) + '"><label class="f">Quanto tenho guardado</label><input class="input" id="resAtual" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + fmtIn(tenho) + '"><div style="height:14px"></div><button class="btn" data-act="saveReserva">Salvar</button></div></div>';
   }
   function vAjustes() {
     const s = S.settings;
@@ -776,7 +723,8 @@
     saveRenda: () => { const v = parseBR($('rendaIn').value); S.settings.renda = isNaN(v) ? 0 : v; save(); render(); toastMsg('Renda salva'); },
     applySug: () => { const s = E.sugerirLimites(S, today()); if (s) { S.budget = s; save(); render(); toastMsg('Limites sugeridos aplicados'); } },
     saveAjustes: () => { const r = parseBR($('aRenda').value); S.settings.renda = isNaN(r) ? 0 : r; S.settings.limitePct = Math.min(100, Math.max(30, parseInt($('aLim').value, 10) || 90)); save(); render(); toastMsg('Ajustes salvos'); },
-    saveReserva: () => { const a = parseBR($('resAlvo').value), t = parseBR($('resAtual').value); S.settings.reservaAlvo = isNaN(a) ? 0 : a; S.settings.reservaAtual = isNaN(t) ? 0 : t; save(); render(); toastMsg('Reserva salva'); },
+    resEdit: () => sheetReserva(), parcMgr: () => sheetParcMgr(),
+    saveReserva: () => { const a = parseBR($('resAlvo').value), t = parseBR($('resAtual').value); S.settings.reservaAlvo = isNaN(a) ? 0 : a; S.settings.reservaAtual = isNaN(t) ? 0 : t; save(); closeSheet(); render(); toastMsg('Reserva salva'); },
     ctNew: () => sheetConta(null), ctEdit: (el) => sheetConta((S.contas || []).find((c) => c.id === el.dataset.id)),
     ctTipo: (el) => { ctTipo = el.dataset.v; [...$('ctTipos').children].forEach((b) => b.classList.toggle('on', b.dataset.v === ctTipo)); },
     ctSaida: (el) => { ctSaida = el.dataset.v; [...$('ctSaidas').children].forEach((b) => b.classList.toggle('on', b.dataset.v === ctSaida)); },
@@ -882,6 +830,14 @@
       '<p class="muted small" style="margin:10px 4px 0">Variável: o valor vale só para ' + esc(E.monthLabel(m)) + '. Fixa: vale para todos os meses.</p><div style="height:16px"></div><div class="stack"><button class="btn" data-act="saveConta" data-id="' + (c ? c.id : '') + '">Salvar</button>' + (c ? '<button class="btn danger" data-act="delConta" data-id="' + c.id + '">Excluir</button>' : '') + '</div>');
   }
   let subForma = 'cartao', subImp = 2;
+  function sheetReserva() {
+    const alvo = +S.settings.reservaAlvo || 0, tenho = +S.settings.reservaAtual || 0;
+    openSheet(sheetHead('Reserva de emergência') + '<label class="f" style="margin-top:0">Valor total da reserva (meta)</label><input class="input" id="resAlvo" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + fmtIn(alvo) + '"><label class="f">Quanto já tenho guardado</label><input class="input" id="resAtual" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + fmtIn(tenho) + '"><div style="height:16px"></div><button class="btn" data-act="saveReserva">Salvar</button>');
+  }
+  function sheetParcMgr() {
+    const Pp = E.parcelamentos(S, today()), tot = Pp.reduce((a, p) => a + p.restanteTotal, 0);
+    openSheet(sheetHead('Parcelas') + '<p class="muted small" style="margin:0 0 10px">' + (Pp.length ? 'ainda a pagar ' + brl0(tot) + ' em ' + Pp.length + ' parcelamento' + (Pp.length > 1 ? 's' : '') : 'nenhum parcelamento em andamento') + '</p>' + Pp.map((p) => '<div data-act="parcEdit" data-k="' + esc(p.key) + '" style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer"><div class="row between"><b>' + esc(p.nome) + '</b><span class="money">' + brl(p.valor) + '</span></div><div class="muted small" style="margin:2px 0 6px">Parcela ' + p.n + ' de ' + p.de + ' · faltam ' + p.restantes + ' (' + brl(p.restanteTotal) + ')</div><div class="bar"><i style="width:' + (p.n / p.de * 100) + '%"></i></div></div>').join('') + '<div style="height:16px"></div><button class="btn" data-act="parcNew">+ Nova parcela</button>');
+  }
   function sheetParc(s) {
     const prox = s ? s.proximo : E.addMonths(E.ym(today()), 1);
     openSheet(sheetHead(s ? 'Editar parcelamento' : 'Nova parcela') + '<div class="item-card"><span class="il">Valor de cada parcela</span><input class="bare big-in" id="pVal" inputmode="numeric" data-mask="money" placeholder="R$ 0,00" value="' + (s ? fmtIn(s.valor) : '') + '"><input class="bare nm-in" id="pNome" placeholder="O que você parcelou?" value="' + esc(s ? s.nome : '') + '"></div>' +

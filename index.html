@@ -869,12 +869,13 @@ function render(){
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 
 /* ================= FINANÇAS (carregadas só quando você abre a seção) ================= */
-const FIN_V='7',FIN={css:null,loading:null};let FINEMB=false;
+const FIN_V='8',FIN={css:null,loading:null};let FINEMB=false;
 function finLoad(){
   if(window.FinApp&&FIN.css)return Promise.resolve();
   return FIN.loading=FIN.loading||(async()=>{
     const ls=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u+'?v='+FIN_V;e.onload=ok;e.onerror=()=>no(new Error(u));document.head.appendChild(e)});
     const [css]=await Promise.all([fetch('fin.css?v='+FIN_V).then(r=>{if(!r.ok)throw new Error('css');return r.text()}),ls('fin-icons.js').then(()=>ls('fin-engine.js')).then(()=>ls('fin-app.js'))]);
+    if(window.FIN_APP_V!==FIN_V||!css.startsWith('/*v'+FIN_V+'*/'))throw new Error('stale');
     FIN.css=css;
   })().catch(e=>{FIN.loading=null;throw e});
 }
@@ -885,7 +886,7 @@ function mountFin(arg){
   finLoad().then(()=>{
     const h=$('#finHost');if(!h||h.shadowRoot||route().split('/')[0]!=='fin')return;
     h.innerHTML='';FinApp.mount(h,{sb,user:S.user,page:arg||'resumo',css:FIN.css});
-  }).catch(()=>{const h=$('#finHost');if(h)h.innerHTML='<p class="s" style="padding:20px 4px">não consegui carregar as finanças. confira a internet e recarregue a página.</p>'});
+  }).catch(e=>{const h=$('#finHost');if(h)h.innerHTML='<p class="s" style="padding:20px 4px">'+(e.message==='stale'?'os arquivos de finanças no GitHub estão desatualizados: suba de novo <b>fin-app.js</b>, <b>fin.css</b> e <b>index.html</b> (todos juntos) e recarregue.':'não consegui carregar as finanças. confira a internet e recarregue a página.')+'</p>'});
 }
 
 /* ajustes de finanças moram dentro de "ajustes" (conta), lá embaixo */
