@@ -847,7 +847,7 @@ function vQuarters(){
 }
 
 /* ================= RENDER + ROTAS ================= */
-const NAV_GROUPS=[['dia a dia',[['hoje','hoje'],['painel','visão geral'],['diario','diário'],['evolucao','evolução']]],['planejar',[['quarters','quarters'],['desafios','desafios'],['bucket','bucket list']]],['finanças',[['fin','início'],['fin/transacoes','transações'],['fin/despesas','despesas'],['fin/decidir','decidir'],['fin/parcelas','parcelas'],['fin/recorrentes','assinaturas'],['fin/metas','metas'],['fin/reserva','reserva'],['fin/ajustes','ajustes']]]];
+const NAV_GROUPS=[['dia a dia',[['hoje','hoje'],['painel','visão geral'],['diario','diário'],['evolucao','evolução']]],['planejar',[['quarters','quarters'],['desafios','desafios'],['bucket','bucket list']]],['finanças',[['fin','visão geral'],['fin/transacoes','transações'],['fin/despesas','despesas'],['fin/decidir','decidir'],['fin/parcelas','parcelas'],['fin/recorrentes','assinaturas'],['fin/metas','metas'],['fin/reserva','reserva'],['fin/ajustes','ajustes']]]];
 function route(){const h=(location.hash||'').replace('#','');return h||(window.innerWidth>=900?'painel':'hoje')}
 function render(){
   if(route().split('/')[0]!=='hoje')hojeDay=null;
